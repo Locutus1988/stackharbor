@@ -68,6 +68,7 @@ voraus. Solange das nicht vorliegt, bleibt es bei der einmaligen Freigabe pro Re
 - Alle Projekte inklusive Portainer-Stacks, Container-Status pro Projekt
 - Dateien direkt bearbeiten, mit automatischer Sicherungskopie
 - .env-Dateien des Projekts erscheinen in derselben Dateiauswahl, Werte sind standardmäßig maskiert und lassen sich zeilenweise oder komplett einblenden
+- Der Wechsel in den Klartext-Editor muss bestätigt werden, nach fünf Minuten maskiert die App automatisch wieder
 - Neue Projekte per Dialog anlegen
 
 **Verbindung**
