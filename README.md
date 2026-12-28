@@ -10,6 +10,39 @@
 
 ![Container-Ansicht](docs/screenshots/containers.png)
 
+## ⚠️ Hinweis: Die App ist nicht von Apple geprüft
+
+Stackharbor ist ein freies Open-Source-Projekt ohne Apple-Developer-Account. Die App ist deshalb
+nur ad-hoc signiert und **nicht bei Apple notarisiert**. macOS prüft beim ersten Start, ob eine
+App von einem bei Apple registrierten Entwickler stammt, und blockiert alles andere.
+
+**So kann die Meldung aussehen**
+
+- „Stackharbor kann nicht geöffnet werden, da der Entwickler nicht verifiziert werden kann.“
+- „Stackharbor ist beschädigt und sollte in den Papierkorb gelegt werden.“
+
+**Was das bedeutet**
+
+- Die Meldung ist eine Sicherheitsabfrage von macOS. Sie heißt nicht, dass der Download defekt oder manipuliert ist.
+- Die Prüfsumme der Datei steht bei jedem Release, der komplette Quellcode liegt hier im Repository und lässt sich selbst bauen.
+- Wer die App nicht freigeben möchte, kann sie aus dem Quellcode erstellen, siehe Abschnitt Entwicklung.
+
+**So erteilst du die Ausnahme, einmalig**
+
+1. Im Finder mit der rechten Maustaste auf Stackharbor klicken, **Öffnen** wählen und im folgenden Dialog erneut **Öffnen**.
+2. Oder Systemeinstellungen öffnen, zu **Datenschutz & Sicherheit** gehen und im Abschnitt Sicherheit **Dennoch öffnen** anklicken.
+3. Oder im Terminal, wenn die App in Programme liegt:
+
+        xattr -dr com.apple.quarantine /Applications/Stackharbor.app
+        open /Applications/Stackharbor.app
+
+**Keine Ausnahme nötig** ist die Installation über Homebrew, weil Homebrew ohne Quarantäne lädt:
+
+        brew install --cask locutus1988/stackharbor/stackharbor
+
+**Warum kein Apple-Siegel?** Eine Notarisierung setzt ein kostenpflichtiges Apple-Developer-Programm
+voraus. Solange das nicht vorliegt, bleibt es bei der einmaligen Freigabe pro Rechner.
+
 ## Was Stackharbor kann
 
 **Menüleiste**
@@ -63,6 +96,8 @@
 
 **DMG**
 
+Wichtig: Das DMG ist nicht von Apple geprüft, beim ersten Start ist eine Freigabe nötig. Die Schritte stehen oben unter „Die App ist nicht von Apple geprüft“.
+
 Das aktuelle DMG liegt unter [Releases](https://github.com/Locutus1988/stackharbor/releases/latest). Öffnen, Stackharbor nach Programme ziehen, starten.
 
 Voraussetzungen: macOS 11 oder neuer, Apple Silicon (arm64).
@@ -86,24 +121,9 @@ Für den SSH-Tunnel genügt eine Anmeldung per Schlüssel. Ein Schlüssel mit Pa
 
 Der System-Tab vergleicht die installierte Docker-Version mit dem apt-Kandidaten auf dem Server. Liegt eine neuere Version vor, lässt sie sich mit einem Klick installieren. Ist sudo passwortgeschützt, fragt die App das Passwort ab, nutzt es nur für diesen Aufruf und speichert es nicht.
 
-## Wenn macOS die App als beschädigt meldet
-
-Weil Stackharbor nicht bei Apple notarisiert ist, kann Gatekeeper ein per Browser geladenes DMG
-blockieren und die App als beschädigt bezeichnen. Die Datei ist dann in Ordnung, nur die
-Quarantäne-Markierung stört. Nach dem Kopieren nach Programme genügt ein Befehl:
-
-    xattr -dr com.apple.quarantine /Applications/Stackharbor.app
-    open /Applications/Stackharbor.app
-
-Alternativ installiert das Skript aus dem Repo die App und entfernt die Markierung gleich mit:
-
-    curl -fsSL https://raw.githubusercontent.com/Locutus1988/stackharbor/master/scripts/install.sh | bash
-
-Bei der Installation über Homebrew tritt das Problem nicht auf, weil Homebrew ohne Quarantäne lädt.
-
 ## Hinweise
 
-- Die App ist ad-hoc signiert, aber nicht bei Apple notarisiert. Beim ersten Start auf einem fremden Mac kann Gatekeeper warnen: dann im Finder mit Rechtsklick öffnen oder unter Systemeinstellungen, Datenschutz und Sicherheit, "Dennoch öffnen" wählen.
+- Die App ist nicht von Apple notarisiert. Die nötige einmalige Freigabe ist oben im Abschnitt „Hinweis: Die App ist nicht von Apple geprüft“ beschrieben.
 - macOS verlangt für Zugriffe ins lokale Netzwerk eine Freigabe. Ohne sie schlagen SSH-Verbindungen mit "No route to host" fehl. Freigabe unter Systemeinstellungen, Datenschutz und Sicherheit, Lokales Netzwerk.
 - Compose-Änderungen werden nicht automatisch angewendet. Dafür auf dem Server docker compose up -d ausführen.
 
