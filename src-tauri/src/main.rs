@@ -1101,6 +1101,82 @@ async fn resolve_existing_path(settings: &Settings, docker: &Docker, path: &str)
 }
 
 #[tauri::command]
+async fn apply_compose_project(file: String, project: String) -> Result<String, String> {
+    let settings = load_settings();
+    let docker = client().await?;
+
+    if !is_compose_path(&docker, &file).await {
+        return Err(format!(
+            "Diese Datei gehört zu keinem Compose-Projekt: {}",
+            file
+        ));
+    }
+
+    let directory = Path::new(&file)
+        .parent()
+        .map(|p| p.to_string_lossy().to_string())
+        .ok_or("Projektordner konnte nicht ermittelt werden")?;
+
+    let project = project.trim().to_string();
+    if project.is_empty()
+        || !project
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    {
+        return Err("Projektname fehlt oder enthält unzulässige Zeichen.".to_string());
+    }
+
+    // Projektname explizit setzen, sonst leitet compose ihn aus dem Ordnernamen ab
+    // und würde bei Portainer-Stacks parallele Container anlegen.
+    let script = format!(
+        "cd {} && docker compose -p {} -f {} up -d 2>&1",
+        shell_quote(&directory),
+        shell_quote(&project),
+        shell_quote(&file)
+    );
+
+    log_event(
+        "INFO",
+        format!("Compose wird angewendet: {} in {}", file, directory),
+    );
+
+    let output = if settings.use_ssh {
+        let mut cmd = ssh_settings_command(&settings, &script)?;
+        let result = cmd
+            .output()
+            .map_err(|e| format!("ssh konnte nicht gestartet werden: {}", e))?;
+        let mut text = String::from_utf8_lossy(&result.stdout).to_string();
+        let stderr = String::from_utf8_lossy(&result.stderr).trim().to_string();
+        if !stderr.is_empty() {
+            text.push_str(&format!("{}{}", char::from(10), stderr));
+        }
+        text
+    } else {
+        let result = Command::new("/bin/sh")
+            .arg("-c")
+            .arg(&script)
+            .output()
+            .map_err(|e| format!("Compose-Aufruf fehlgeschlagen: {}", e))?;
+        let mut text = String::from_utf8_lossy(&result.stdout).to_string();
+        let stderr = String::from_utf8_lossy(&result.stderr).trim().to_string();
+        if !stderr.is_empty() {
+            text.push_str(&format!("{}{}", char::from(10), stderr));
+        }
+        text
+    };
+
+    let trimmed = output.trim().to_string();
+    log_event(
+        "INFO",
+        format!(
+            "Compose angewendet: {}",
+            trimmed.replace(char::from(10), " | ")
+        ),
+    );
+    Ok(trimmed)
+}
+
+#[tauri::command]
 async fn write_compose_file(path: String, content: String) -> Result<String, String> {
     if content.len() > 262144 {
         return Err("Datei ist zu groß (maximal 256 KB)".to_string());
@@ -1612,7 +1688,10 @@ async fn container_action(id: String, action: String) -> Result<String, String> 
         "stop" => {
             let timeout = load_settings().stop_timeout.clamp(1, 300) as i32;
             docker
-                .stop_container(&id, Some(StopContainerOptionsBuilder::default().t(timeout).build()))
+                .stop_container(
+                    &id,
+                    Some(StopContainerOptionsBuilder::default().t(timeout).build()),
+                )
                 .await
                 .map(|_| "gestoppt")
         }
@@ -2647,6 +2726,7 @@ fn main() {
             default_compose_dir,
             create_compose_file,
             write_compose_file,
+            apply_compose_project,
             log_location,
             read_log,
             clear_log,

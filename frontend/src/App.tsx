@@ -248,6 +248,8 @@ export default function App() {
   const [composeOriginal, setComposeOriginal] = useState("");
   const [savingCompose, setSavingCompose] = useState(false);
   const [composeError, setComposeError] = useState("");
+  const [applyingCompose, setApplyingCompose] = useState(false);
+  const [composeOutput, setComposeOutput] = useState("");
   const [dockerUpdate, setDockerUpdate] = useState<DockerUpdateInfo | null>(null);
   const [updatingDocker, setUpdatingDocker] = useState(false);
   const [updateOutput, setUpdateOutput] = useState("");
@@ -622,6 +624,36 @@ export default function App() {
     } catch (e) {
       setComposeError(String(e));
       notify(String(e));
+    }
+  }
+
+  function applyCompose() {
+    if (!composePath) return;
+    ask(
+      "Compose anwenden",
+      "Im Projektordner wird docker compose up -d ausgeführt. Geänderte Dienste werden neu erstellt, laufende Container kurz ersetzt.",
+      "Anwenden",
+      () => {
+        void doApplyCompose();
+      }
+    );
+  }
+
+  async function doApplyCompose() {
+    setApplyingCompose(true);
+    setComposeOutput("");
+    try {
+      const output = await invoke<string>("apply_compose_project", {
+        file: composePath,
+        project: activeProject,
+      });
+      setComposeOutput(output || "Fertig.");
+      notify("Compose angewendet");
+      await load();
+    } catch (e) {
+      notify(String(e));
+    } finally {
+      setApplyingCompose(false);
     }
   }
 
@@ -1472,10 +1504,21 @@ export default function App() {
                           >
                             Verwerfen
                           </button>
+                          <button
+                            className="btn"
+                            disabled={applyingCompose || !composePath}
+                            onClick={applyCompose}
+                          >
+                            {applyingCompose ? "Wende an…" : "Anwenden"}
+                          </button>
                           <span className="sub" style={{ marginLeft: "auto", alignSelf: "center" }}>
                             Sicherung wird automatisch angelegt
                           </span>
                         </div>
+
+                        {composeOutput && (
+                          <pre className="logs" style={{ marginTop: 12, maxHeight: 220 }}>{composeOutput}</pre>
+                        )}
                       </>
                     )}
                   </div>
