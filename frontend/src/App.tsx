@@ -714,6 +714,15 @@ export default function App() {
       setSavingCompose(false);
     }
   }
+  useEffect(() => {
+    if (!envRaw || !composePath.toLowerCase().endsWith(".env")) return;
+    const timer = window.setTimeout(() => {
+      setEnvRaw(false);
+      notify("Klartext nach 5 Minuten automatisch ausgeblendet");
+    }, 5 * 60 * 1000);
+    return () => window.clearTimeout(timer);
+  }, [envRaw, composePath, notify]);
+
   const visibleContainers = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return containers;
@@ -1521,7 +1530,17 @@ export default function App() {
                                 >
                                   {envShowAll ? "Alle verbergen" : "Alle anzeigen"}
                                 </button>
-                                <button className="btn tiny" onClick={() => setEnvRaw(true)}>
+                                <button
+                                  className="btn tiny"
+                                  onClick={() =>
+                                    ask(
+                                      "Klartext anzeigen",
+                                      "Die Werte dieser Datei sind danach im Klartext sichtbar, bis du zurück auf maskiert schaltest. Nach 5 Minuten wird automatisch wieder maskiert.",
+                                      "Klartext anzeigen",
+                                      () => setEnvRaw(true)
+                                    )
+                                  }
+                                >
                                   Bearbeiten
                                 </button>
                               </div>
