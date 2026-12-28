@@ -95,6 +95,13 @@ voraus. Solange das nicht vorliegt, bleibt es bei der einmaligen Freigabe pro Re
     brew trust locutus1988/stackharbor
     brew install --cask stackharbor
 
+Die Cask liegt in diesem Repository unter Casks/stackharbor.rb, ein eigenes Homebrew-Repository
+gibt es nicht mehr. Deshalb wird der Tap mit vollständiger URL angegeben.
+
+Oder alles in einem Schritt:
+
+    curl -fsSL https://raw.githubusercontent.com/Locutus1988/stackharbor/master/scripts/brew-install.sh | bash
+
 **DMG**
 
 Wichtig: Das DMG ist nicht von Apple geprüft, beim ersten Start ist eine Freigabe nötig. Die Schritte stehen oben unter „Die App ist nicht von Apple geprüft“.
