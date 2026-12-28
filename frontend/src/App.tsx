@@ -36,6 +36,7 @@ interface Container {
   compose_project: string | null;
   compose_files: string[];
   compose_dir: string | null;
+  networks: string[];
 }
 
 interface Image {
@@ -249,6 +250,11 @@ export default function App() {
   const [updatingDocker, setUpdatingDocker] = useState(false);
   const [updateOutput, setUpdateOutput] = useState("");
   const [sudoPassword, setSudoPassword] = useState("");
+  const [newNetwork, setNewNetwork] = useState<
+    { name: string; driver: string; internal: boolean; subnet: string } | null
+  >(null);
+  const [networkMembers, setNetworkMembers] = useState<Network | null>(null);
+  const [networkBusy, setNetworkBusy] = useState("");
   const [projects, setProjects] = useState<ComposeProject[]>([]);
   const [activeProject, setActiveProject] = useState("");
   const [newProject, setNewProject] = useState<
@@ -476,6 +482,71 @@ export default function App() {
       notify(String(e));
     } finally {
       setCreating(false);
+    }
+  }
+
+  async function createNetwork() {
+    if (!newNetwork) return;
+    setNetworkBusy("create");
+    try {
+      await invoke("create_network", {
+        name: newNetwork.name,
+        driver: newNetwork.driver,
+        internal: newNetwork.internal,
+        subnet: newNetwork.subnet,
+      });
+      notify("Netzwerk angelegt: " + newNetwork.name);
+      setNewNetwork(null);
+      await loadNetworks();
+      await load();
+    } catch (e) {
+      notify(String(e));
+    } finally {
+      setNetworkBusy("");
+    }
+  }
+
+  function deleteNetwork(network: Network) {
+    ask("Netzwerk löschen", network.name + " wirklich entfernen?", "Löschen", () => {
+      void doDeleteNetwork(network);
+    });
+  }
+
+  async function doDeleteNetwork(network: Network) {
+    setNetworkBusy(network.id);
+    try {
+      await invoke("remove_network", { name: network.name });
+      notify(network.name + " entfernt");
+      await loadNetworks();
+    } catch (e) {
+      notify(String(e));
+    } finally {
+      setNetworkBusy("");
+    }
+  }
+
+  async function openMembers(network: Network) {
+    setNetworkMembers(network);
+    try {
+      await load();
+    } catch {
+      /* ignore */
+    }
+  }
+
+  async function toggleMembership(network: Network, container: Container, connected: boolean) {
+    setNetworkBusy(network.id + ":" + container.id);
+    try {
+      await invoke(connected ? "disconnect_network" : "connect_network", {
+        network: network.name,
+        container: container.id,
+      });
+      notify(container.name + (connected ? " getrennt" : " verbunden"));
+      await load();
+    } catch (e) {
+      notify(String(e));
+    } finally {
+      setNetworkBusy("");
     }
   }
 
@@ -1094,6 +1165,12 @@ export default function App() {
                 <h2>Netzwerke</h2>
                 <div className="spacer" />
                 <input className="search" placeholder="Netzwerk suchen…" value={query} onChange={(e) => setQuery(e.target.value)} />
+                <button
+                  className="btn primary"
+                  onClick={() => setNewNetwork({ name: "", driver: "bridge", internal: false, subnet: "" })}
+                >
+                  + Neues Netzwerk
+                </button>
               </div>
               <div className="card">
                 {visibleNetworks.length === 0 ? (
@@ -1110,6 +1187,7 @@ export default function App() {
                         <th>Scope</th>
                         <th>Container</th>
                         <th>Intern</th>
+                        <th style={{ textAlign: "right" }}>Aktionen</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -1123,6 +1201,18 @@ export default function App() {
                           <td className="muted">{n.scope}</td>
                           <td>{n.containers}</td>
                           <td>{n.internal ? "ja" : "nein"}</td>
+                          <td>
+                            <div className="row-actions">
+                              <button className="btn tiny" onClick={() => openMembers(n)}>Container</button>
+                              <button
+                                className="btn tiny danger"
+                                disabled={["bridge", "host", "none"].includes(n.name) || networkBusy === n.id}
+                                onClick={() => deleteNetwork(n)}
+                              >
+                                Löschen
+                              </button>
+                            </div>
+                          </td>
                         </tr>
                       ))}
                     </tbody>
@@ -1660,6 +1750,124 @@ export default function App() {
                 >
                   {creating ? "Lege an…" : "Anlegen"}
                 </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {newNetwork && (
+        <div className="modal-wrap" onClick={() => setNewNetwork(null)}>
+          <div className="modal" style={{ maxWidth: 480 }} onClick={(e) => e.stopPropagation()}>
+            <h2>Neues Netzwerk</h2>
+            <p className="hint">Docker legt das Netzwerk direkt auf dem Server an.</p>
+
+            <div className="field">
+              <label>Name</label>
+              <input
+                type="text"
+                value={newNetwork.name}
+                onChange={(e) => setNewNetwork({ ...newNetwork, name: e.target.value })}
+                placeholder="mein-netz"
+              />
+            </div>
+
+            <div className="row">
+              <div className="field">
+                <label>Treiber</label>
+                <select
+                  value={newNetwork.driver}
+                  onChange={(e) => setNewNetwork({ ...newNetwork, driver: e.target.value })}
+                  style={{ width: "100%", padding: "8px 11px", borderRadius: 8, border: "1px solid var(--line)", background: "var(--panel-soft)", color: "var(--text)" }}
+                >
+                  <option value="bridge">bridge</option>
+                  <option value="overlay">overlay</option>
+                  <option value="macvlan">macvlan</option>
+                  <option value="ipvlan">ipvlan</option>
+                  <option value="host">host</option>
+                  <option value="none">none</option>
+                </select>
+              </div>
+              <div className="field">
+                <label>Subnetz (optional)</label>
+                <input
+                  type="text"
+                  value={newNetwork.subnet}
+                  onChange={(e) => setNewNetwork({ ...newNetwork, subnet: e.target.value })}
+                  placeholder="172.28.0.0/16"
+                />
+              </div>
+            </div>
+
+            <div className="switch">
+              <input
+                type="checkbox"
+                id="net-internal"
+                checked={newNetwork.internal}
+                onChange={(e) => setNewNetwork({ ...newNetwork, internal: e.target.checked })}
+              />
+              <label htmlFor="net-internal" style={{ margin: 0 }}>Internes Netzwerk ohne Internetzugang</label>
+            </div>
+
+            <div className="modal-actions">
+              <span />
+              <div className="right">
+                <button className="btn ghost" onClick={() => setNewNetwork(null)}>Abbrechen</button>
+                <button
+                  className="btn primary"
+                  disabled={networkBusy === "create" || !newNetwork.name.trim()}
+                  onClick={createNetwork}
+                >
+                  {networkBusy === "create" ? "Lege an…" : "Anlegen"}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {networkMembers && (
+        <div className="modal-wrap" onClick={() => setNetworkMembers(null)}>
+          <div className="modal" style={{ maxWidth: 560 }} onClick={(e) => e.stopPropagation()}>
+            <h2>Container in {networkMembers.name}</h2>
+            <p className="hint">
+              Verbinden und trennen wirkt sofort. Ein laufender Container behält seine Adresse, bis er neu gestartet wird.
+            </p>
+
+            <div style={{ display: "flex", flexDirection: "column", gap: 6, maxHeight: 380, overflow: "auto" }}>
+              {containers.map((container) => {
+                const connected = (container.networks || []).includes(networkMembers.name);
+                const busy = networkBusy === networkMembers.id + ":" + container.id;
+                return (
+                  <div
+                    key={container.id}
+                    style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 10px", border: "1px solid var(--line)", borderRadius: 8 }}
+                  >
+                    <div style={{ minWidth: 0 }}>
+                      <div className="name">{container.name}</div>
+                      <div className="sub mono">{container.image}</div>
+                    </div>
+                    <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 8 }}>
+                      <span className={"pill " + (connected ? "green" : "")}>
+                        {connected ? "verbunden" : "nicht verbunden"}
+                      </span>
+                      <button
+                        className={"btn tiny " + (connected ? "danger" : "primary")}
+                        disabled={busy}
+                        onClick={() => toggleMembership(networkMembers, container, connected)}
+                      >
+                        {busy ? "…" : connected ? "Trennen" : "Verbinden"}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="modal-actions">
+              <span />
+              <div className="right">
+                <button className="btn" onClick={() => setNetworkMembers(null)}>Schließen</button>
               </div>
             </div>
           </div>

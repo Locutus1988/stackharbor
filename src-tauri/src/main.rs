@@ -490,6 +490,7 @@ struct ContainerDto {
     compose_project: Option<String>,
     compose_files: Vec<String>,
     compose_dir: Option<String>,
+    networks: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -565,6 +566,11 @@ fn to_dto(c: bollard::models::ContainerSummary) -> ContainerDto {
         })
         .collect::<Vec<_>>();
     let labels = c.labels.unwrap_or_default();
+    let network_names: Vec<String> = c
+        .network_settings
+        .and_then(|settings| settings.networks)
+        .map(|nets| nets.keys().cloned().collect())
+        .unwrap_or_default();
     let name = c
         .names
         .unwrap_or_default()
@@ -600,6 +606,7 @@ fn to_dto(c: bollard::models::ContainerSummary) -> ContainerDto {
         compose_dir: labels
             .get("com.docker.compose.project.working_dir")
             .cloned(),
+        networks: network_names,
     }
 }
 
@@ -2036,6 +2043,98 @@ async fn pull_image(app: AppHandle, name: String) -> Result<String, String> {
 }
 
 #[tauri::command]
+async fn create_network(
+    name: String,
+    driver: String,
+    internal: bool,
+    subnet: String,
+) -> Result<String, String> {
+    let docker = client().await?;
+    let trimmed = name.trim();
+    if trimmed.is_empty() {
+        return Err("Name fehlt".to_string());
+    }
+    if trimmed.contains(char::is_whitespace) {
+        return Err("Der Name darf keine Leerzeichen enthalten.".to_string());
+    }
+
+    let mut request = bollard::models::NetworkCreateRequest::default();
+    request.name = trimmed.to_string();
+    request.driver = Some(if driver.trim().is_empty() {
+        "bridge".to_string()
+    } else {
+        driver.trim().to_string()
+    });
+    request.internal = Some(internal);
+
+    let subnet = subnet.trim();
+    if !subnet.is_empty() {
+        request.ipam = Some(bollard::models::Ipam {
+            config: Some(vec![bollard::models::IpamConfig {
+                subnet: Some(subnet.to_string()),
+                ..Default::default()
+            }]),
+            ..Default::default()
+        });
+    }
+
+    let created = docker
+        .create_network(request)
+        .await
+        .map_err(|e| log_err("create_network", e))?;
+    let id = created.id;
+    log_event("INFO", format!("Netzwerk angelegt: {} ({})", trimmed, id));
+    Ok(id)
+}
+
+#[tauri::command]
+async fn remove_network(name: String) -> Result<(), String> {
+    let docker = client().await?;
+    docker
+        .remove_network(&name)
+        .await
+        .map_err(|e| log_err("remove_network", e))?;
+    log_event("INFO", format!("Netzwerk entfernt: {}", name));
+    Ok(())
+}
+
+#[tauri::command]
+async fn connect_network(network: String, container: String) -> Result<(), String> {
+    let docker = client().await?;
+    let request = bollard::models::NetworkConnectRequest {
+        container: container.clone(),
+        endpoint_config: None,
+    };
+    docker
+        .connect_network(&network, request)
+        .await
+        .map_err(|e| log_err("connect_network", e))?;
+    log_event(
+        "INFO",
+        format!("Container {} mit Netzwerk {} verbunden", container, network),
+    );
+    Ok(())
+}
+
+#[tauri::command]
+async fn disconnect_network(network: String, container: String) -> Result<(), String> {
+    let docker = client().await?;
+    let request = bollard::models::NetworkDisconnectRequest {
+        container: container.clone(),
+        force: Some(true),
+    };
+    docker
+        .disconnect_network(&network, request)
+        .await
+        .map_err(|e| log_err("disconnect_network", e))?;
+    log_event(
+        "INFO",
+        format!("Container {} von Netzwerk {} getrennt", container, network),
+    );
+    Ok(())
+}
+
+#[tauri::command]
 async fn list_networks() -> Result<Vec<NetworkDto>, String> {
     let docker = client().await?;
     let list = docker
@@ -2548,7 +2647,11 @@ fn main() {
             pull_image,
             pull_outdated_images,
             check_image_updates,
-            list_networks
+            list_networks,
+            create_network,
+            remove_network,
+            connect_network,
+            disconnect_network
         ])
         .build(tauri::generate_context!())
         .expect("Fehler beim Start der Anwendung")
