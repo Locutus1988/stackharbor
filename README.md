@@ -74,6 +74,10 @@ macOS verlangt für Zugriffe ins lokale Netzwerk eine Freigabe. Die App bringt d
 
 ## Installation über Homebrew
 
-    brew install --cask locutus1988/stackharbor/stackharbor
+    brew tap locutus1988/stackharbor
+    brew trust locutus1988/stackharbor
+    brew install --cask stackharbor
 
 Die Cask liegt im Tap-Repository homebrew-stackharbor und verweist auf das DMG im Release.
+
+Die App ist ad-hoc signiert, aber nicht bei Apple notarisiert. Beim ersten Start auf einem anderen Rechner kann macOS deshalb "nicht verifizierter Entwickler" melden. Dann im Finder mit Rechtsklick öffnen oder unter Systemeinstellungen, Datenschutz und Sicherheit, "Dennoch öffnen" wählen.
