@@ -39,6 +39,7 @@ struct Settings {
     ssh_socket: String,
     ssh_key: Option<String>,
     stop_timeout: u64,
+    show_in_dock: bool,
 }
 
 impl Default for Settings {
@@ -58,6 +59,7 @@ impl Default for Settings {
             ssh_socket: "/var/run/docker.sock".into(),
             ssh_key: None,
             stop_timeout: 10,
+            show_in_dock: false,
         }
     }
 }
@@ -89,7 +91,7 @@ fn store_settings(s: &Settings) -> Result<(), String> {
 
 fn fingerprint(s: &Settings) -> String {
     format!(
-        "{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}",
+        "{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}",
         s.host,
         s.tls,
         s.ca_cert,
@@ -100,7 +102,8 @@ fn fingerprint(s: &Settings) -> String {
         s.ssh_port,
         s.ssh_socket,
         s.ssh_key,
-        s.stop_timeout
+        s.stop_timeout,
+        s.show_in_dock
     )
 }
 
@@ -1363,6 +1366,17 @@ fn describe_settings(settings: &Settings) -> String {
     }
 }
 
+fn apply_dock_visibility(app: &AppHandle, show_in_dock: bool) {
+    let policy = if show_in_dock {
+        tauri::ActivationPolicy::Regular
+    } else {
+        tauri::ActivationPolicy::Accessory
+    };
+    if let Err(error) = app.set_activation_policy(policy) {
+        log_event("ERROR", format!("Dock-Sichtbarkeit: {}", error));
+    }
+}
+
 #[tauri::command]
 async fn save_settings(app: AppHandle, settings: Settings) -> Result<(), String> {
     let mut settings = settings;
@@ -1371,6 +1385,7 @@ async fn save_settings(app: AppHandle, settings: Settings) -> Result<(), String>
         settings.refresh_secs = 2;
     }
     store_settings(&settings)?;
+    apply_dock_visibility(&app, settings.show_in_dock);
     log_event(
         "INFO",
         format!(
@@ -2761,12 +2776,14 @@ fn main() {
         .setup(|app| {
             let handle = app.handle().clone();
             setup_tray(&handle)?;
+            let startup_settings = load_settings();
+            apply_dock_visibility(&handle, startup_settings.show_in_dock);
             log_event(
                 "INFO",
                 format!(
                     "App gestartet (Version {}) – {}",
                     env!("CARGO_PKG_VERSION"),
-                    describe_settings(&load_settings())
+                    describe_settings(&startup_settings)
                 ),
             );
             refresh_tray(&handle, None, None, Some("Verbinde mit Docker…"));

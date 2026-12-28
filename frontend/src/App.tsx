@@ -17,6 +17,7 @@ interface Settings {
   ssh_socket: string;
   ssh_key: string;
   stop_timeout: number;
+  show_in_dock: boolean;
 }
 
 interface Port {
@@ -133,6 +134,7 @@ const EMPTY_SETTINGS: Settings = {
   ssh_socket: "/var/run/docker.sock",
   ssh_key: "",
   stop_timeout: 10,
+  show_in_dock: false,
 };
 
 function bytes(value: number) {
@@ -1898,6 +1900,18 @@ export default function App() {
               </div>
             </div>
 
+            <div className="switch">
+              <input
+                type="checkbox"
+                id="dock"
+                checked={draft.show_in_dock}
+                onChange={(e) => setDraft({ ...draft, show_in_dock: e.target.checked })}
+              />
+              <label htmlFor="dock" style={{ margin: 0 }}>Im Dock anzeigen</label>
+            </div>
+            <div className="help" style={{ marginTop: -4, marginBottom: 10 }}>
+              Ohne Haken läuft Stackharbor nur in der Menüleiste, ohne Dock-Symbol und ohne Eintrag in Cmd+Tab.
+            </div>
             <div className="switch">
               <input type="checkbox" id="tray" checked={draft.tray_title} onChange={(e) => setDraft({ ...draft, tray_title: e.target.checked })} />
               <label htmlFor="tray" style={{ margin: 0 }}>Anzahl Container in der Menüleiste anzeigen</label>
