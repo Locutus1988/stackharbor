@@ -1,83 +1,117 @@
-# Stackharbor
+# 🐳 Stackharbor
 
-Native macOS-Menüleisten-App zur Docker-Verwaltung (Rust + Tauri 2).
+**Docker-Verwaltung in der macOS-Menüleiste.** Container, Images, Netzwerke und Compose-Projekte im Blick, ohne Browser-Tab und ohne offenen Docker-Port – auch für Server, die den Daemon nur über einen Unix-Socket anbieten.
 
-## Funktionen
+[![Release](https://img.shields.io/github/v/release/Locutus1988/stackharbor?label=release&color=2b6fff)](https://github.com/Locutus1988/stackharbor/releases/latest)
+[![macOS](https://img.shields.io/badge/macOS-11%2B-black?logo=apple)](https://github.com/Locutus1988/stackharbor)
+[![Homebrew](https://img.shields.io/badge/homebrew-cask-fbb040?logo=homebrew)](https://github.com/Locutus1988/homebrew-stackharbor)
+[![Rust](https://img.shields.io/badge/Rust-Tauri%202-b7410e?logo=rust)](https://tauri.app)
+[![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-- Symbol in der Menüleiste mit Anzahl laufender und gesamter Container
-- Menü mit Übersicht aller Container (farbiger Statuspunkt per Emoji, Name, Zustand), Untermenü je Container für Starten, Stoppen, Neustart und Logs
-- Container-Liste mit Status, Health, Ports und Compose-Projekt sowie Start, Stop, Restart und Entfernen
-- Eigenes Compose-Menü mit allen Projekten, Container-Status und Editor; alternativ pro Container im Detail-Tab. Liest und schreibt über SSH, mit automatischer Sicherungskopie
-- Neue Projekte anlegen: Knopf "Neues Projekt" erzeugt Ordner und docker-compose.yml unter ~/docker auf dem Server; Stacks ohne Container erscheinen ebenfalls in der Liste
-- Portainer-Stacks werden aufgelöst: Der im Label stehende Pfad innerhalb des Portainer-Containers wird über die Volume-Mounts in den Host-Pfad übersetzt
-- Log-Viewer mit automatischer Aktualisierung, Statistiken (CPU, RAM, Netzwerk, Prozesse) und Inspect-Ansicht
-- Images: Liste mit farbigem Status (aktuell, Update verfügbar, nicht prüfbar, ungeprüft), Pull/Update, Löschen, Aufräumen
-- Die Update-Prüfung vergleicht nur den Registry-Digest, ohne etwas herunterzuladen, und läuft beim ersten Öffnen der Images-Ansicht automatisch. Als aktuell gilt ein Image, sobald einer der lokal gespeicherten Repo-Digests zum Registry-Digest passt, denn Docker legt nach einem Pull mehrere Digests ab.
-- Knopf "Alle updaten" zieht alle veralteten Images nacheinander, mit Fortschritt und Zusammenfassung
-- Netzwerke mit Treiber, Scope und Container-Anzahl
-- Verbindungseinstellungen direkt in der App: lokaler Socket, SSH-Tunnel oder TCP mit TLS
-- Automatische Socket-Erkennung, lokal und auf dem SSH-Server (nutzt den aktiven Docker-Kontext und gängige Pfade)
-- Fenster schließen blendet die App aus, das Menüleisten-Symbol bleibt aktiv
-- Protokoll aller Verbindungsversuche und Fehler, einsehbar im Tab Protokoll oder unter ~/Library/Logs/Stackharbor/app.log
+![Container-Ansicht](docs/screenshots/containers.png)
 
-## Remote-Server nur mit Unix-Socket
+## Was Stackharbor kann
 
-Viele Docker-Installationen sind von außen nur über den Unix-Socket erreichbar, ohne veröffentlichten TCP-Port. Die App verbindet sich dann per SSH und leitet den entfernten Socket auf einen lokalen Socket um:
+**Menüleiste**
+- Symbol mit Zähler laufender und gesamter Container
+- Aufklappmenü mit farbiger Übersicht aller Container, Start/Stop und Log-Sprung pro Eintrag
 
-    ssh -N -L /tmp/docker.sock:/var/run/docker.sock benutzer@server
+**Container**
+- Liste mit Status, Health, Ports und Compose-Projekt, Suche über alle Felder
+- Start, Stop, Restart, Entfernen
+- Log-Viewer mit Auto-Refresh, Live-Statistiken (CPU, RAM, Netzwerk, Prozesse) und Inspect-Ansicht
 
-In der App: Einstellungen öffnen, Verbindungsart SSH-Tunnel wählen, SSH-Ziel (benutzer@server), Port und den Socket-Pfad auf dem Server eintragen. Die App startet und beendet den Tunnel selbst.
+**Images**
+- Farbiger Status pro Image: aktuell, Update verfügbar, nicht prüfbar
+- Pull, Sammel-Update aller veralteten Images, Aufräumen ungenutzter Images
 
-Der Knopf "Suchen" neben dem Socket-Feld ermittelt den Pfad automatisch auf dem Server. Er fragt dort den aktiven Docker-Kontext ab und prüft zusätzlich /var/run/docker.sock, /run/docker.sock, den Rootless-Socket unter /run/user/<uid>/docker.sock sowie Podman- und Colima-Pfade. Im lokalen Modus durchsucht derselbe Knopf den eigenen Rechner.
+**Netzwerke**
+- Anlegen mit Treiber, Subnetz und Intern-Flag
+- Container verbinden und trennen
+- Löschen mit Schutz der Systemnetze
 
-Der private Schlüssel lässt sich direkt im Feld "Privater Schlüssel" angeben, zum Beispiel ~/.ssh/id_ed25519. Die App ruft ssh dann mit -i und IdentitiesOnly=yes auf, damit genau dieser Schlüssel verwendet wird. Bleibt das Feld leer, greifen ~/.ssh/config und der ssh-agent.
+**Compose**
+- Alle Projekte inklusive Portainer-Stacks, Container-Status pro Projekt
+- Dateien direkt bearbeiten, mit automatischer Sicherungskopie
+- Neue Projekte per Dialog anlegen
 
-Ein Schlüssel mit Passphrase muss im ssh-agent liegen (ssh-add --apple-use-keychain ~/.ssh/id_ed25519), weil die App ohne Terminal startet und keine Passphrase abfragen kann.
+**Verbindung**
+- Lokaler Unix-Socket, TCP oder TLS mit Client-Zertifikaten
+- SSH-Tunnel zum entfernten Socket, inklusive automatischer Suche nach dem richtigen Socket-Pfad
+- Docker-Engine-Update per apt direkt aus der App
 
-Der gleiche Weg funktioniert auch manuell im Terminal. Danach als Docker-Host unix:///tmp/docker.sock eintragen.
+**Diagnose**
+- Protokoll aller Verbindungen und Fehler, einsehbar im Tab Protokoll oder unter ~/Library/Logs/Stackharbor/app.log
 
-## Einstellungen
+## Screenshots
 
-Gespeichert unter ~/Library/Application Support/Stackharbor/settings.json
+| Images | Netzwerke |
+| --- | --- |
+| ![Images](docs/screenshots/images.png) | ![Netzwerke](docs/screenshots/networks.png) |
 
-- use_ssh: true verbindet über SSH-Tunnel, sonst gilt host
-- host: unix:///var/run/docker.sock, tcp://192.168.1.20:2375 oder tcp://host:2376 (TLS)
-- ssh_host, ssh_port, ssh_socket: Ziel für den Tunnel, Socket-Pfad standardmäßig /var/run/docker.sock
-- ssh_key: Pfad zum privaten Schlüssel, leer lassen für ssh-agent oder ~/.ssh/config
+| System und Docker-Update |
+| --- |
+| ![System](docs/screenshots/system.png) |
 
-## Protokoll
+## Installation
 
-Die App schreibt Start, Einstellungsänderungen, Tunnelaufbau, Container-Aktionen, Image-Pulls und alle Fehler mit Zeitstempel nach:
-
-    ~/Library/Logs/Stackharbor/app.log
-
-Ab 2 MB wird die Datei nach app.log.1 rotiert. Im Tab Protokoll stehen Aktualisieren, Im Finder zeigen und Leeren bereit. Bei SSH-Fehlern enthält die Meldung zusätzlich die letzte ssh-Ausgabe, damit ein falscher Socket-Pfad sofort erkennbar ist.
-
-## Lokales Netzwerk
-
-macOS verlangt für Zugriffe ins lokale Netzwerk eine Freigabe. Die App bringt dafür NSLocalNetworkUsageDescription in Info.plist mit. Nach einem Neubau kann macOS erneut fragen oder den Zugriff blockieren, sichtbar als "No route to host". Freigabe unter Systemeinstellungen, Datenschutz und Sicherheit, Lokales Netzwerk.
-- tls plus ca_cert, client_cert, client_key: Pfade zu den PEM-Dateien
-- refresh_secs: Aktualisierungsintervall des Menüleisten-Menüs
-- tray_title, show_stopped: Anzeigeoptionen
-
-## Entwickeln
-
-    cd frontend && npm install
-    cd ../src-tauri && cargo tauri dev
-
-## Bauen und installieren
-
-    cd src-tauri
-    tauri build
-    ditto "target/release/bundle/macos/Stackharbor.app" "/Applications/Stackharbor.app"
-    open -a "/Applications/Stackharbor.app"
-
-## Installation über Homebrew
+**Homebrew**
 
     brew tap locutus1988/stackharbor
     brew trust locutus1988/stackharbor
     brew install --cask stackharbor
 
-Die Cask liegt im Tap-Repository homebrew-stackharbor und verweist auf das DMG im Release.
+**DMG**
 
-Die App ist ad-hoc signiert, aber nicht bei Apple notarisiert. Beim ersten Start auf einem anderen Rechner kann macOS deshalb "nicht verifizierter Entwickler" melden. Dann im Finder mit Rechtsklick öffnen oder unter Systemeinstellungen, Datenschutz und Sicherheit, "Dennoch öffnen" wählen.
+Das aktuelle DMG liegt unter [Releases](https://github.com/Locutus1988/stackharbor/releases/latest). Öffnen, Stackharbor nach Programme ziehen, starten.
+
+Voraussetzungen: macOS 11 oder neuer, Apple Silicon (arm64).
+
+## Erste Schritte
+
+1. App starten, oben rechts **Einstellungen** öffnen
+2. Verbindungsart wählen:
+   - **Lokaler Socket** für Docker auf diesem Mac
+   - **SSH-Tunnel** für einen Server, der Docker nur über den Unix-Socket anbietet
+   - **TCP / TLS** für einen veröffentlichten Daemon-Port
+3. Bei SSH das Ziel als benutzer@server eintragen, optional Port und Schlüssel
+4. Neben dem Socket-Feld auf **Suchen** klicken – die App ermittelt den Pfad über den Docker-Kontext und gängige Ablageorte
+5. **Verbindung testen**, dann speichern
+
+Für den SSH-Tunnel genügt eine Anmeldung per Schlüssel. Ein Schlüssel mit Passphrase muss im ssh-agent liegen:
+
+    ssh-add --apple-use-keychain ~/.ssh/id_ed25519
+
+## Docker aktualisieren
+
+Der System-Tab vergleicht die installierte Docker-Version mit dem apt-Kandidaten auf dem Server. Liegt eine neuere Version vor, lässt sie sich mit einem Klick installieren. Ist sudo passwortgeschützt, fragt die App das Passwort ab, nutzt es nur für diesen Aufruf und speichert es nicht.
+
+## Hinweise
+
+- Die App ist ad-hoc signiert, aber nicht bei Apple notarisiert. Beim ersten Start auf einem fremden Mac kann Gatekeeper warnen: dann im Finder mit Rechtsklick öffnen oder unter Systemeinstellungen, Datenschutz und Sicherheit, "Dennoch öffnen" wählen.
+- macOS verlangt für Zugriffe ins lokale Netzwerk eine Freigabe. Ohne sie schlagen SSH-Verbindungen mit "No route to host" fehl. Freigabe unter Systemeinstellungen, Datenschutz und Sicherheit, Lokales Netzwerk.
+- Compose-Änderungen werden nicht automatisch angewendet. Dafür auf dem Server docker compose up -d ausführen.
+
+## Entwicklung
+
+Backend: Rust mit Tauri 2 und bollard. Frontend: React und Vite.
+
+    cd frontend && npm install
+    cd ../src-tauri && cargo tauri dev
+
+Release bauen:
+
+    cd src-tauri
+    tauri build
+
+Das DMG landet danach unter src-tauri/target/release/bundle/dmg/.
+
+## Projektstruktur
+
+    src-tauri/        Rust-Backend, Docker-API, SSH-Tunnel, Tray
+    frontend/         React-Oberfläche
+    docs/screenshots/ Bilder für diese README
+
+## Lizenz
+
+MIT, siehe [LICENSE](LICENSE).
