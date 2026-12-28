@@ -250,6 +250,9 @@ export default function App() {
   const [composeError, setComposeError] = useState("");
   const [applyingCompose, setApplyingCompose] = useState(false);
   const [composeOutput, setComposeOutput] = useState("");
+  const [envRaw, setEnvRaw] = useState(false);
+  const [envShowAll, setEnvShowAll] = useState(false);
+  const [envRevealed, setEnvRevealed] = useState<Record<string, boolean>>({});
   const [dockerUpdate, setDockerUpdate] = useState<DockerUpdateInfo | null>(null);
   const [updatingDocker, setUpdatingDocker] = useState(false);
   const [updateOutput, setUpdateOutput] = useState("");
@@ -614,6 +617,13 @@ export default function App() {
     }
   }
 
+  function envEntries(text: string) {
+    return text.split(String.fromCharCode(10)).map((line, index) => {
+      const match = line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=(.*)$/);
+      return { index, line, key: match ? match[1] : "", value: match ? match[2] : "" };
+    });
+  }
+
   async function loadCompose(path: string) {
     try {
       const file = await invoke<{ path: string; content: string }>("read_compose_file", { path });
@@ -621,6 +631,9 @@ export default function App() {
       setComposeText(file.content);
       setComposeOriginal(file.content);
       setComposeError("");
+      setEnvRaw(false);
+      setEnvShowAll(false);
+      setEnvRevealed({});
     } catch (e) {
       setComposeError(String(e));
       notify(String(e));
@@ -1497,13 +1510,77 @@ export default function App() {
                         <p className="sub mono" style={{ marginTop: 0, marginBottom: 8 }}>{composePath}</p>
                         {composeError && <div className="banner"><span>⚠︎</span><div>{composeError}</div></div>}
 
-                        <textarea
-                          className="editor"
-                          spellCheck={false}
-                          value={composeText}
-                          onChange={(e) => setComposeText(e.target.value)}
-                          rows={18}
-                        />
+                        {composePath.toLowerCase().endsWith(".env") && !envRaw ? (
+                          <div>
+                            <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 10 }}>
+                              <span className="sub">Werte sind ausgeblendet.</span>
+                              <div style={{ marginLeft: "auto", display: "flex", gap: 8 }}>
+                                <button
+                                  className="btn tiny"
+                                  onClick={() => setEnvShowAll((prev) => !prev)}
+                                >
+                                  {envShowAll ? "Alle verbergen" : "Alle anzeigen"}
+                                </button>
+                                <button className="btn tiny" onClick={() => setEnvRaw(true)}>
+                                  Bearbeiten
+                                </button>
+                              </div>
+                            </div>
+                            <div className="env-list">
+                              {envEntries(composeText).map((entry) => {
+                                if (!entry.key) {
+                                  return (
+                                    <div key={entry.index} className="env-line mono">
+                                      {entry.line || " "}
+                                    </div>
+                                  );
+                                }
+                                const visible = envShowAll || envRevealed[entry.key];
+                                return (
+                                  <div key={entry.index} className="env-row">
+                                    <span className="env-key mono">{entry.key}</span>
+                                    <span className="env-value mono">
+                                      {visible ? entry.value || "(leer)" : "••••••••••"}
+                                    </span>
+                                    <button
+                                      className="btn tiny ghost"
+                                      onClick={() =>
+                                        setEnvRevealed((prev) => ({
+                                          ...prev,
+                                          [entry.key]: !prev[entry.key],
+                                        }))
+                                      }
+                                    >
+                                      {visible ? "Verbergen" : "Anzeigen"}
+                                    </button>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        ) : (
+                          <>
+                            {composePath.toLowerCase().endsWith(".env") && (
+                              <div style={{ display: "flex", gap: 8, marginBottom: 10 }}>
+                                <span className="sub">Bearbeitungsmodus, Werte sind sichtbar.</span>
+                                <button
+                                  className="btn tiny"
+                                  style={{ marginLeft: "auto" }}
+                                  onClick={() => setEnvRaw(false)}
+                                >
+                                  Maskiert anzeigen
+                                </button>
+                              </div>
+                            )}
+                            <textarea
+                              className="editor"
+                              spellCheck={false}
+                              value={composeText}
+                              onChange={(e) => setComposeText(e.target.value)}
+                              rows={18}
+                            />
+                          </>
+                        )}
 
                         <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
                           <button
