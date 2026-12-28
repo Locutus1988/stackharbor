@@ -86,6 +86,21 @@ Für den SSH-Tunnel genügt eine Anmeldung per Schlüssel. Ein Schlüssel mit Pa
 
 Der System-Tab vergleicht die installierte Docker-Version mit dem apt-Kandidaten auf dem Server. Liegt eine neuere Version vor, lässt sie sich mit einem Klick installieren. Ist sudo passwortgeschützt, fragt die App das Passwort ab, nutzt es nur für diesen Aufruf und speichert es nicht.
 
+## Wenn macOS die App als beschädigt meldet
+
+Weil Stackharbor nicht bei Apple notarisiert ist, kann Gatekeeper ein per Browser geladenes DMG
+blockieren und die App als beschädigt bezeichnen. Die Datei ist dann in Ordnung, nur die
+Quarantäne-Markierung stört. Nach dem Kopieren nach Programme genügt ein Befehl:
+
+    xattr -dr com.apple.quarantine /Applications/Stackharbor.app
+    open /Applications/Stackharbor.app
+
+Alternativ installiert das Skript aus dem Repo die App und entfernt die Markierung gleich mit:
+
+    curl -fsSL https://raw.githubusercontent.com/Locutus1988/stackharbor/master/scripts/install.sh | bash
+
+Bei der Installation über Homebrew tritt das Problem nicht auf, weil Homebrew ohne Quarantäne lädt.
+
 ## Hinweise
 
 - Die App ist ad-hoc signiert, aber nicht bei Apple notarisiert. Beim ersten Start auf einem fremden Mac kann Gatekeeper warnen: dann im Finder mit Rechtsklick öffnen oder unter Systemeinstellungen, Datenschutz und Sicherheit, "Dennoch öffnen" wählen.
