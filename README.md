@@ -137,7 +137,7 @@ Der System-Tab vergleicht die installierte Docker-Version mit dem apt-Kandidaten
 
 - Die App ist nicht von Apple notarisiert. Die nötige einmalige Freigabe ist oben im Abschnitt „Hinweis: Die App ist nicht von Apple geprüft“ beschrieben.
 - macOS verlangt für Zugriffe ins lokale Netzwerk eine Freigabe. Ohne sie schlagen SSH-Verbindungen mit "No route to host" fehl. Freigabe unter Systemeinstellungen, Datenschutz und Sicherheit, Lokales Netzwerk.
-- Compose-Änderungen werden nicht automatisch angewendet. Dafür auf dem Server docker compose up -d ausführen.
+- Compose-Änderungen lassen sich im Compose-Editor mit dem Knopf Anwenden direkt ausrollen, das entspricht docker compose up -d im Projektordner.
 
 ## Entwicklung
 
