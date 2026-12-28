@@ -2,6 +2,7 @@
 
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
@@ -39,7 +40,8 @@ struct Settings {
     ssh_socket: String,
     ssh_key: Option<String>,
     stop_timeout: u64,
-    show_in_dock: bool,
+    #[serde(default)]
+    dock_mode: String,
 }
 
 impl Default for Settings {
@@ -59,7 +61,7 @@ impl Default for Settings {
             ssh_socket: "/var/run/docker.sock".into(),
             ssh_key: None,
             stop_timeout: 10,
-            show_in_dock: false,
+            dock_mode: "window".to_string(),
         }
     }
 }
@@ -103,7 +105,7 @@ fn fingerprint(s: &Settings) -> String {
         s.ssh_socket,
         s.ssh_key,
         s.stop_timeout,
-        s.show_in_dock
+        s.dock_mode
     )
 }
 
@@ -184,6 +186,7 @@ impl Drop for Tunnel {
 static TUNNEL: OnceLock<Mutex<Option<Tunnel>>> = OnceLock::new();
 static TUNNEL_INIT: OnceLock<tokio::sync::Mutex<()>> = OnceLock::new();
 static TRAY_SIGNATURE: OnceLock<Mutex<String>> = OnceLock::new();
+static PENDING_SETTINGS: AtomicBool = AtomicBool::new(false);
 
 fn tunnel_registry() -> &'static Mutex<Option<Tunnel>> {
     TUNNEL.get_or_init(|| Mutex::new(None))
@@ -1340,6 +1343,11 @@ async fn write_compose_file(path: String, content: String) -> Result<String, Str
 }
 
 #[tauri::command]
+async fn take_pending_settings() -> bool {
+    PENDING_SETTINGS.swap(false, Ordering::SeqCst)
+}
+
+#[tauri::command]
 async fn get_settings() -> Result<Settings, String> {
     Ok(load_settings())
 }
@@ -1366,14 +1374,37 @@ fn describe_settings(settings: &Settings) -> String {
     }
 }
 
-fn apply_dock_visibility(app: &AppHandle, show_in_dock: bool) {
-    let policy = if show_in_dock {
+fn dock_mode(settings: &Settings) -> String {
+    match settings.dock_mode.trim() {
+        "always" => "always".to_string(),
+        "never" => "never".to_string(),
+        "window" => "window".to_string(),
+        _ => "window".to_string(),
+    }
+}
+
+fn apply_dock_policy(app: &AppHandle, visible: bool) {
+    let policy = if visible {
         tauri::ActivationPolicy::Regular
     } else {
         tauri::ActivationPolicy::Accessory
     };
     if let Err(error) = app.set_activation_policy(policy) {
         log_event("ERROR", format!("Dock-Sichtbarkeit: {}", error));
+    }
+}
+
+fn apply_dock_mode(app: &AppHandle, mode: &str) {
+    match mode {
+        "always" => apply_dock_policy(app, true),
+        "never" => apply_dock_policy(app, false),
+        _ => {
+            let window_visible = app
+                .get_webview_window("main")
+                .and_then(|window| window.is_visible().ok())
+                .unwrap_or(false);
+            apply_dock_policy(app, window_visible);
+        }
     }
 }
 
@@ -1385,7 +1416,7 @@ async fn save_settings(app: AppHandle, settings: Settings) -> Result<(), String>
         settings.refresh_secs = 2;
     }
     store_settings(&settings)?;
-    apply_dock_visibility(&app, settings.show_in_dock);
+    apply_dock_mode(&app, &dock_mode(&settings));
     log_event(
         "INFO",
         format!(
@@ -2418,6 +2449,9 @@ fn friendly(raw: String) -> String {
 // ---------------------------------------------------------------------------
 
 fn show_window(app: &AppHandle) {
+    if dock_mode(&load_settings()) != "never" {
+        apply_dock_policy(app, true);
+    }
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.show();
         let _ = window.unminimize();
@@ -2680,8 +2714,15 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
                     let _ = app.emit("docker://refresh", ());
                 }
                 "settings" => {
+                    log_event("INFO", "Einstellungen aus der Menüleiste angefordert");
+                    PENDING_SETTINGS.store(true, Ordering::SeqCst);
                     show_window(app);
                     let _ = app.emit("docker://open-settings", ());
+                    let handle = app.clone();
+                    tauri::async_runtime::spawn(async move {
+                        tokio::time::sleep(Duration::from_millis(400)).await;
+                        let _ = handle.emit("docker://open-settings", ());
+                    });
                 }
                 "quit" => {
                     log_event("INFO", "App beendet");
@@ -2777,7 +2818,7 @@ fn main() {
             let handle = app.handle().clone();
             setup_tray(&handle)?;
             let startup_settings = load_settings();
-            apply_dock_visibility(&handle, startup_settings.show_in_dock);
+            apply_dock_mode(&handle, &dock_mode(&startup_settings));
             log_event(
                 "INFO",
                 format!(
@@ -2809,10 +2850,15 @@ fn main() {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 api.prevent_close();
                 let _ = window.hide();
+                let app = window.app_handle();
+                if dock_mode(&load_settings()) == "window" {
+                    apply_dock_policy(app, false);
+                }
             }
         })
         .invoke_handler(tauri::generate_handler![
             get_settings,
+            take_pending_settings,
             read_compose_file,
             list_compose_projects,
             default_compose_dir,

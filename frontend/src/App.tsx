@@ -17,7 +17,7 @@ interface Settings {
   ssh_socket: string;
   ssh_key: string;
   stop_timeout: number;
-  show_in_dock: boolean;
+  dock_mode: string;
 }
 
 interface Port {
@@ -134,7 +134,7 @@ const EMPTY_SETTINGS: Settings = {
   ssh_socket: "/var/run/docker.sock",
   ssh_key: "",
   stop_timeout: 10,
-  show_in_dock: false,
+  dock_mode: "window",
 };
 
 function bytes(value: number) {
@@ -346,6 +346,7 @@ export default function App() {
       load();
     });
     const unlistenSettings = listen("docker://open-settings", () => {
+      setDraft(settingsRef.current);
       setSettingsOpen(true);
     });
     const unlistenChecked = listen<UpdateInfo>("update://checked", (event) => {
@@ -366,7 +367,24 @@ export default function App() {
     const unlistenPull = listen<{ name: string; status: string }>("pull://progress", (event) => {
       setPullStatus(`${event.payload.name} · ${event.payload.status}`);
     });
+    const checkPending = () => {
+      invoke<boolean>("take_pending_settings")
+        .then((pending) => {
+          if (pending) {
+            setDraft(settingsRef.current);
+            setSettingsOpen(true);
+          }
+        })
+        .catch(() => undefined);
+    };
+
+    checkPending();
+    window.addEventListener("focus", checkPending);
+    const pendingTimer = window.setInterval(checkPending, 1500);
+
     return () => {
+      window.clearInterval(pendingTimer);
+      window.removeEventListener("focus", checkPending);
       unlistenRefresh.then((u) => u());
       unlistenSettings.then((u) => u());
       unlistenPull.then((u) => u());
@@ -1900,17 +1918,20 @@ export default function App() {
               </div>
             </div>
 
-            <div className="switch">
-              <input
-                type="checkbox"
-                id="dock"
-                checked={draft.show_in_dock}
-                onChange={(e) => setDraft({ ...draft, show_in_dock: e.target.checked })}
-              />
-              <label htmlFor="dock" style={{ margin: 0 }}>Im Dock anzeigen</label>
-            </div>
-            <div className="help" style={{ marginTop: -4, marginBottom: 10 }}>
-              Ohne Haken läuft Stackharbor nur in der Menüleiste, ohne Dock-Symbol und ohne Eintrag in Cmd+Tab.
+            <div className="field">
+              <label>Dock-Symbol</label>
+              <select
+                value={draft.dock_mode}
+                onChange={(e) => setDraft({ ...draft, dock_mode: e.target.value })}
+                style={{ width: "100%", padding: "8px 11px", borderRadius: 8, border: "1px solid var(--line)", background: "var(--panel-soft)", color: "var(--text)" }}
+              >
+                <option value="window">Nur solange das Fenster offen ist</option>
+                <option value="never">Nie, ausschließlich Menüleiste</option>
+                <option value="always">Immer im Dock</option>
+              </select>
+              <div className="help">
+                Bei "nur solange das Fenster offen ist" erscheint das Symbol beim Öffnen und verschwindet beim Schließen wieder.
+              </div>
             </div>
             <div className="switch">
               <input type="checkbox" id="tray" checked={draft.tray_title} onChange={(e) => setDraft({ ...draft, tray_title: e.target.checked })} />
