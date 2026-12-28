@@ -1325,6 +1325,214 @@ async fn detect_docker_socket(
     })
 }
 
+#[derive(Debug, Clone, Serialize)]
+struct DockerUpdate {
+    current: String,
+    available: String,
+    update_available: bool,
+    can_update: bool,
+    hint: String,
+}
+
+fn normalize_version(raw: &str) -> String {
+    let without_epoch = match raw.split_once(':') {
+        Some((epoch, rest)) if epoch.chars().all(|c| c.is_ascii_digit()) => rest.to_string(),
+        _ => raw.to_string(),
+    };
+    without_epoch
+        .split('-')
+        .next()
+        .unwrap_or(&without_epoch)
+        .trim()
+        .to_string()
+}
+
+fn version_parts(raw: &str) -> Vec<u64> {
+    raw.split('.')
+        .map(|part| {
+            part.chars()
+                .take_while(|c| c.is_ascii_digit())
+                .collect::<String>()
+                .parse::<u64>()
+                .unwrap_or(0)
+        })
+        .collect()
+}
+
+fn is_newer(candidate: &str, current: &str) -> bool {
+    let a = version_parts(candidate);
+    let b = version_parts(current);
+    for index in 0..a.len().max(b.len()) {
+        let left = a.get(index).copied().unwrap_or(0);
+        let right = b.get(index).copied().unwrap_or(0);
+        if left != right {
+            return left > right;
+        }
+    }
+    false
+}
+
+async fn ssh_capture(settings: &Settings, scripts: &str) -> Result<String, String> {
+    let mut cmd = ssh_settings_command(settings, scripts)?;
+    cmd.stdin(Stdio::null());
+    let output = cmd
+        .output()
+        .map_err(|e| format!("ssh konnte nicht gestartet werden: {}", e))?;
+    let stdout = String::from_utf8_lossy(&output.stdout).to_string();
+    let stderr = String::from_utf8_lossy(&output.stderr).to_string();
+    if !output.status.success() && stdout.trim().is_empty() {
+        return Err(if stderr.trim().is_empty() {
+            "Befehl auf dem Server fehlgeschlagen".to_string()
+        } else {
+            stderr.trim().to_string()
+        });
+    }
+    Ok(stdout)
+}
+
+#[tauri::command]
+async fn check_docker_update() -> Result<DockerUpdate, String> {
+    let docker = client().await?;
+    let version = docker
+        .version()
+        .await
+        .map_err(|e| log_err("check_docker_update", e))?;
+    let current = version.version.unwrap_or_default();
+    let settings = load_settings();
+
+    if !settings.use_ssh {
+        return Ok(DockerUpdate {
+            current: current.clone(),
+            available: current,
+            update_available: false,
+            can_update: false,
+            hint: "Docker Desktop aktualisiert sich über die eigene App. Diese Funktion gilt für Linux-Server per SSH.".to_string(),
+        });
+    }
+
+    let policy = ssh_capture(
+        &settings,
+        "LC_ALL=C apt-cache policy docker-ce 2>/dev/null; apt-cache policy docker-ce 2>/dev/null",
+    )
+    .await?;
+    let candidate = policy
+        .lines()
+        .filter_map(|line| {
+            let line = line.trim();
+            line.strip_prefix("Candidate:")
+                .or_else(|| line.strip_prefix("Installationskandidat:"))
+        })
+        .map(str::trim)
+        .filter(|value| !value.is_empty() && *value != "(none)")
+        .map(normalize_version)
+        .next()
+        .unwrap_or_default();
+
+    let sudo_ok = ssh_capture(&settings, "sudo -n true 2>/dev/null && echo yes || echo no")
+        .await
+        .unwrap_or_else(|_| "no".to_string())
+        .contains("yes");
+
+    if candidate.is_empty() {
+        return Ok(DockerUpdate {
+            current,
+            available: String::new(),
+            update_available: false,
+            can_update: false,
+            hint: "Auf dem Server wurde kein apt-Paket docker-ce gefunden. Die App kann Docker dort nicht automatisch aktualisieren.".to_string(),
+        });
+    }
+
+    let update_available = is_newer(&candidate, &current);
+    let hint = if !update_available {
+        "Docker ist auf dem neuesten Stand.".to_string()
+    } else if !sudo_ok {
+        "Für die Installation ist sudo ohne Passwort nötig. Richte auf dem Server einen NOPASSWD-Eintrag für apt-get ein oder aktualisiere von Hand.".to_string()
+    } else {
+        "Die Aktualisierung installiert die neuesten docker-ce-Pakete und startet den Dienst neu. Laufende Container werden dabei neu gestartet.".to_string()
+    };
+
+    log_event(
+        "INFO",
+        format!(
+            "Docker-Update-Prüfung: installiert {}, verfügbar {}",
+            current, candidate
+        ),
+    );
+
+    Ok(DockerUpdate {
+        current,
+        available: candidate,
+        update_available,
+        can_update: sudo_ok,
+        hint,
+    })
+}
+
+#[tauri::command]
+async fn update_docker(password: Option<String>) -> Result<String, String> {
+    let settings = load_settings();
+    if !settings.use_ssh {
+        return Err("Automatische Updates laufen nur über SSH auf Linux-Servern.".to_string());
+    }
+
+    let secret = password.unwrap_or_default();
+    let use_password = !secret.trim().is_empty();
+    let sudo_auth = if use_password {
+        "sudo -S -p ''"
+    } else {
+        "sudo -n"
+    };
+
+    let script = format!(
+        "{auth} -v 2>&1 && sudo -n apt-get update -qq 2>&1; sudo -n DEBIAN_FRONTEND=noninteractive apt-get install -y --only-upgrade docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin 2>&1; XDG_RUNTIME_DIR=/run/user/$(id -u) systemctl --user restart docker 2>&1 || true; docker version --format '{{{{.Server.Version}}}}' 2>&1",
+        auth = sudo_auth
+    );
+
+    log_event("INFO", "Docker-Update gestartet");
+
+    let mut cmd = ssh_settings_command(&settings, &script)?;
+    cmd.stdout(Stdio::piped());
+    cmd.stderr(Stdio::piped());
+    cmd.stdin(Stdio::piped());
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| format!("ssh konnte nicht gestartet werden: {}", e))?;
+
+    if use_password {
+        if let Some(stdin) = child.stdin.as_mut() {
+            use std::io::Write;
+            let _ = stdin.write_all(format!("{}{}", secret, char::from(10)).as_bytes());
+            let _ = stdin.flush();
+        }
+    }
+    // stdin schließen, damit sudo nicht auf weitere Eingaben wartet
+    drop(child.stdin.take());
+
+    let output = child
+        .wait_with_output()
+        .map_err(|e| format!("Update fehlgeschlagen: {}", e))?;
+
+    let mut text = String::from_utf8_lossy(&output.stdout).to_string();
+    let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+    if !stderr.is_empty() {
+        text.push_str(&format!("{}{}", char::from(10), stderr));
+    }
+
+    if let Ok(mut guard) = CLIENT.get_or_init(|| Mutex::new(None)).lock() {
+        *guard = None;
+    }
+    stop_tunnel();
+
+    let trimmed = text.trim().to_string();
+    if !output.status.success() && trimmed.contains("incorrect password") {
+        log_event("ERROR", "Docker-Update: sudo-Passwort abgelehnt");
+        return Err("sudo hat das Passwort abgelehnt.".to_string());
+    }
+    log_event("INFO", format!("Docker-Update beendet: {}", trimmed));
+    Ok(trimmed)
+}
+
 #[tauri::command]
 async fn docker_status() -> Result<DockerStatus, String> {
     let docker = client().await?;
@@ -2326,6 +2534,8 @@ fn main() {
             open_log_folder,
             save_settings,
             docker_status,
+            check_docker_update,
+            update_docker,
             detect_docker_socket,
             list_containers,
             container_action,

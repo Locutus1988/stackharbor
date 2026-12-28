@@ -64,6 +64,14 @@ interface DetectedSocket {
   origin: string;
 }
 
+interface DockerUpdateInfo {
+  current: string;
+  available: string;
+  update_available: boolean;
+  can_update: boolean;
+  hint: string;
+}
+
 interface UpdateInfo {
   id: string;
   tag: string;
@@ -237,6 +245,10 @@ export default function App() {
   const [composeOriginal, setComposeOriginal] = useState("");
   const [savingCompose, setSavingCompose] = useState(false);
   const [composeError, setComposeError] = useState("");
+  const [dockerUpdate, setDockerUpdate] = useState<DockerUpdateInfo | null>(null);
+  const [updatingDocker, setUpdatingDocker] = useState(false);
+  const [updateOutput, setUpdateOutput] = useState("");
+  const [sudoPassword, setSudoPassword] = useState("");
   const [projects, setProjects] = useState<ComposeProject[]>([]);
   const [activeProject, setActiveProject] = useState("");
   const [newProject, setNewProject] = useState<
@@ -364,6 +376,11 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    if (tab !== "system") return;
+    void checkDockerUpdate();
+  }, [tab]);
+
+  useEffect(() => {
     if (tab !== "compose") return;
     void loadProjects();
   }, [tab]);
@@ -459,6 +476,44 @@ export default function App() {
       notify(String(e));
     } finally {
       setCreating(false);
+    }
+  }
+
+  async function checkDockerUpdate() {
+    try {
+      setDockerUpdate(await invoke<DockerUpdateInfo>("check_docker_update"));
+    } catch (e) {
+      notify(String(e));
+    }
+  }
+
+  function runDockerUpdate() {
+    ask(
+      "Docker aktualisieren",
+      "Die neuesten docker-ce-Pakete werden installiert und der Dienst neu gestartet. Laufende Container starten dabei neu.",
+      "Aktualisieren",
+      () => {
+        void doDockerUpdate();
+      }
+    );
+  }
+
+  async function doDockerUpdate() {
+    setUpdatingDocker(true);
+    setUpdateOutput("");
+    try {
+      const output = await invoke<string>("update_docker", {
+        password: sudoPassword || null,
+      });
+      setSudoPassword("");
+      setUpdateOutput(output);
+      notify("Docker aktualisiert");
+      await checkDockerUpdate();
+      await load();
+    } catch (e) {
+      notify(String(e));
+    } finally {
+      setUpdatingDocker(false);
     }
   }
 
@@ -1082,6 +1137,65 @@ export default function App() {
               <div className="section-head">
                 <h2>System</h2>
               </div>
+
+              <div className="card" style={{ padding: 18, marginBottom: 16 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+                  <div>
+                    <div className="label small muted" style={{ textTransform: "uppercase", letterSpacing: "0.04em" }}>
+                      Docker Engine
+                    </div>
+                    <div style={{ fontSize: 18, fontWeight: 600, marginTop: 2 }}>
+                      {dockerUpdate ? dockerUpdate.current || "–" : status?.version || "–"}
+                      {dockerUpdate && dockerUpdate.available && dockerUpdate.update_available && (
+                        <span className="muted" style={{ fontWeight: 400 }}>{"  →  "}{dockerUpdate.available}</span>
+                      )}
+                    </div>
+                  </div>
+
+                  <div style={{ marginLeft: "auto", display: "flex", gap: 8, alignItems: "center" }}>
+                    {dockerUpdate && (
+                      <span className={"pill " + (dockerUpdate.update_available ? "amber" : "green")}>
+                        <span
+                          className="dot"
+                          style={{ background: dockerUpdate.update_available ? "var(--amber)" : "var(--green)" }}
+                        />
+                        {dockerUpdate.update_available ? "Update verfügbar" : "aktuell"}
+                      </span>
+                    )}
+                    <button className="btn" onClick={checkDockerUpdate}>Prüfen</button>
+                    {dockerUpdate && dockerUpdate.update_available && !dockerUpdate.can_update && (
+                      <input
+                        type="password"
+                        className="search"
+                        style={{ width: 180 }}
+                        placeholder="sudo-Passwort"
+                        value={sudoPassword}
+                        onChange={(e) => setSudoPassword(e.target.value)}
+                      />
+                    )}
+                    <button
+                      className="btn primary"
+                      disabled={
+                        updatingDocker ||
+                        !dockerUpdate ||
+                        !dockerUpdate.update_available ||
+                        (!dockerUpdate.can_update && !sudoPassword)
+                      }
+                      onClick={runDockerUpdate}
+                    >
+                      {updatingDocker ? "Aktualisiere…" : "Docker aktualisieren"}
+                    </button>
+                  </div>
+                </div>
+
+                {dockerUpdate && (
+                  <p className="sub" style={{ margin: "10px 0 0" }}>{dockerUpdate.hint}</p>
+                )}
+                {updateOutput && (
+                  <pre className="logs" style={{ marginTop: 12, maxHeight: 220 }}>{updateOutput}</pre>
+                )}
+              </div>
+
               <div className="card" style={{ padding: 18 }}>
                 {status ? (
                   <div className="stats-grid">
