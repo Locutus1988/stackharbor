@@ -1,6 +1,6 @@
 cask "stackharbor" do
-  version "1.2.0"
-  sha256 "8251af8f133ec1b44c79620f6be8c413381c7319038933b4f5077192c359d82e"
+  version "1.3.0"
+  sha256 "4d8b3388cc0a9847ad7dcc3007e30c7bb25a14b1a90ba2261e86b9efc890b5e9"
 
   url "https://github.com/Locutus1988/stackharbor/releases/download/v#{version}/Stackharbor_#{version}_aarch64.dmg"
   name "Stackharbor"

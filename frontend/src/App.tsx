@@ -16,6 +16,7 @@ interface Settings {
   ssh_port: number;
   ssh_socket: string;
   ssh_key: string;
+  stop_timeout: number;
 }
 
 interface Port {
@@ -131,6 +132,7 @@ const EMPTY_SETTINGS: Settings = {
   ssh_port: 22,
   ssh_socket: "/var/run/docker.sock",
   ssh_key: "",
+  stop_timeout: 10,
 };
 
 function bytes(value: number) {
@@ -680,15 +682,72 @@ export default function App() {
     return networks.filter((n) => n.name.toLowerCase().includes(q) || n.driver.includes(q));
   }, [networks, query]);
 
+  async function waitForState(id: string, target: string) {
+    for (let attempt = 0; attempt < 30; attempt += 1) {
+      try {
+        const state = await invoke<string>("container_state", { id });
+        if (state) {
+          setContainers((prev) =>
+            prev.map((c) => (c.id === id && c.state !== state ? { ...c, state } : c))
+          );
+          if (state === target) return;
+        }
+      } catch {
+        return;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 350));
+    }
+  }
+
   async function act(container: Container, action: string) {
-    setBusy(`${container.id}:${action}`);
+    const optimistic =
+      action === "start" || action === "unpause" || action === "restart"
+        ? "running"
+        : action === "stop"
+        ? "exited"
+        : action === "pause"
+        ? "paused"
+        : null;
+
+    if (optimistic) {
+      setContainers((prev) =>
+        prev.map((c) =>
+          c.id === container.id
+            ? {
+                ...c,
+                state: optimistic,
+                status:
+                  action === "stop"
+                    ? "wird gestoppt…"
+                    : action === "restart"
+                    ? "startet neu…"
+                    : "wird gestartet…",
+              }
+            : c
+        )
+      );
+    }
+
+    setBusy(container.id + ":" + action);
     try {
       await invoke("container_action", { id: container.id, action });
-      notify(`${container.name}: ${{ start: "gestartet", stop: "gestoppt", restart: "neu gestartet", pause: "pausiert", unpause: "fortgesetzt", remove: "entfernt" }[action] || action}`);
-      if (action === "remove") setSelected(null);
-      await load();
+      notify(
+        container.name +
+          ": " +
+          ({ start: "gestartet", stop: "gestoppt", restart: "neu gestartet", pause: "pausiert", unpause: "fortgesetzt", remove: "entfernt" }[action] || action)
+      );
+      if (action === "remove") {
+        setSelected(null);
+        await load();
+        return;
+      }
+      if (optimistic) {
+        await waitForState(container.id, optimistic);
+      }
+      void load();
     } catch (e) {
       notify(String(e));
+      await load();
     } finally {
       setBusy("");
     }
@@ -1667,6 +1726,17 @@ export default function App() {
             )}
 
             <div className="row">
+              <div className="field">
+                <label>Stop-Timeout (Sekunden)</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={300}
+                  value={draft.stop_timeout}
+                  onChange={(e) => setDraft({ ...draft, stop_timeout: Number(e.target.value) })}
+                />
+                <div className="help">Wartezeit zwischen SIGTERM und SIGKILL beim Stoppen.</div>
+              </div>
               <div className="field">
                 <label>Aktualisierung (Sekunden)</label>
                 <input type="number" min={2} max={120} value={draft.refresh_secs} onChange={(e) => setDraft({ ...draft, refresh_secs: Number(e.target.value) })} />

@@ -38,6 +38,7 @@ struct Settings {
     ssh_port: u16,
     ssh_socket: String,
     ssh_key: Option<String>,
+    stop_timeout: u64,
 }
 
 impl Default for Settings {
@@ -56,6 +57,7 @@ impl Default for Settings {
             ssh_port: 22,
             ssh_socket: "/var/run/docker.sock".into(),
             ssh_key: None,
+            stop_timeout: 10,
         }
     }
 }
@@ -87,7 +89,7 @@ fn store_settings(s: &Settings) -> Result<(), String> {
 
 fn fingerprint(s: &Settings) -> String {
     format!(
-        "{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}",
+        "{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}",
         s.host,
         s.tls,
         s.ca_cert,
@@ -97,7 +99,8 @@ fn fingerprint(s: &Settings) -> String {
         s.ssh_host,
         s.ssh_port,
         s.ssh_socket,
-        s.ssh_key
+        s.ssh_key,
+        s.stop_timeout
     )
 }
 
@@ -1606,10 +1609,13 @@ async fn container_action(id: String, action: String) -> Result<String, String> 
     );
     let outcome = match action.as_str() {
         "start" => docker.start_container(&id, None).await.map(|_| "gestartet"),
-        "stop" => docker
-            .stop_container(&id, Some(StopContainerOptionsBuilder::default().build()))
-            .await
-            .map(|_| "gestoppt"),
+        "stop" => {
+            let timeout = load_settings().stop_timeout.clamp(1, 300) as i32;
+            docker
+                .stop_container(&id, Some(StopContainerOptionsBuilder::default().t(timeout).build()))
+                .await
+                .map(|_| "gestoppt")
+        }
         "restart" => docker
             .restart_container(&id, None)
             .await
@@ -1639,6 +1645,20 @@ async fn container_action(id: String, action: String) -> Result<String, String> 
     outcome
         .map(|text| text.to_string())
         .map_err(|e| log_err("container_action", e))
+}
+
+#[tauri::command]
+async fn container_state(id: String) -> Result<String, String> {
+    let docker = client().await?;
+    let info = docker
+        .inspect_container(&id, None)
+        .await
+        .map_err(|e| log_err("container_state", e))?;
+    Ok(info
+        .state
+        .and_then(|state| state.status)
+        .map(|status| format!("{:?}", status).to_lowercase())
+        .unwrap_or_default())
 }
 
 #[tauri::command]
@@ -2638,6 +2658,7 @@ fn main() {
             detect_docker_socket,
             list_containers,
             container_action,
+            container_state,
             container_logs,
             container_inspect,
             container_stats,
