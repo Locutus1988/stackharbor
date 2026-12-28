@@ -4,7 +4,7 @@
 
 [![Release](https://img.shields.io/github/v/release/Locutus1988/stackharbor?label=release&color=2b6fff)](https://github.com/Locutus1988/stackharbor/releases/latest)
 [![macOS](https://img.shields.io/badge/macOS-11%2B-black?logo=apple)](https://github.com/Locutus1988/stackharbor)
-[![Homebrew](https://img.shields.io/badge/homebrew-cask-fbb040?logo=homebrew)](https://github.com/Locutus1988/homebrew-stackharbor)
+[![Homebrew](https://img.shields.io/badge/homebrew-cask-fbb040?logo=homebrew)](https://github.com/Locutus1988/stackharbor#installation)
 [![Rust](https://img.shields.io/badge/Rust-Tauri%202-b7410e?logo=rust)](https://tauri.app)
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
