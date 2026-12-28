@@ -11,10 +11,6 @@ cask "stackharbor" do
 
   app "Stackharbor.app"
 
-  postflight do
-    system_command "/usr/bin/xattr",
-                   args: ["-dr", "com.apple.quarantine", "#{appdir}/Stackharbor.app"]
-  end
 
   zap trash: [
     "~/Library/Application Support/Stackharbor",
