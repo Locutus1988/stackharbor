@@ -812,6 +812,35 @@ async fn discover_stack_files(settings: &Settings, base: &str) -> Vec<String> {
     }
 }
 
+async fn env_files_in_dir(settings: &Settings, dir: &str) -> Vec<String> {
+    if dir.is_empty() {
+        return Vec::new();
+    }
+    let script = format!(
+        "ls -1 {}/.env {}/*.env 2>/dev/null",
+        shell_quote(dir),
+        shell_quote(dir)
+    );
+    let output = if settings.use_ssh {
+        match ssh_settings_command(settings, &script) {
+            Ok(mut cmd) => cmd.output(),
+            Err(_) => return Vec::new(),
+        }
+    } else {
+        Command::new("/bin/sh").arg("-c").arg(&script).output()
+    };
+
+    match output {
+        Ok(output) => String::from_utf8_lossy(&output.stdout)
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty())
+            .map(|line| line.to_string())
+            .collect(),
+        Err(_) => Vec::new(),
+    }
+}
+
 #[tauri::command]
 async fn list_compose_projects() -> Result<Vec<ComposeProject>, String> {
     let docker = client().await?;
@@ -901,6 +930,41 @@ async fn list_compose_projects() -> Result<Vec<ComposeProject>, String> {
             files: vec![file],
             containers: Vec::new(),
         });
+    }
+
+    // Pfade vereinheitlichen: Portainer-Labels nennen teils Container-Pfade,
+    // teils Host-Pfade für dieselbe Datei.
+    for project in projects.iter_mut() {
+        let mut normalized: Vec<String> = Vec::new();
+        for file in project.files.drain(..) {
+            let resolved = resolve_existing_path(&settings, &docker, &file)
+                .await
+                .unwrap_or(file);
+            if !normalized.contains(&resolved) {
+                normalized.push(resolved);
+            }
+        }
+        project.files = normalized;
+    }
+
+    // .env-Dateien im Projektordner ergänzen, damit sie mitbearbeitet werden können.
+    for project in projects.iter_mut() {
+        let mut dirs: Vec<String> = Vec::new();
+        for file in project.files.iter() {
+            if let Some(parent) = Path::new(file).parent() {
+                let dir = parent.to_string_lossy().to_string();
+                if !dirs.contains(&dir) {
+                    dirs.push(dir);
+                }
+            }
+        }
+        for dir in dirs {
+            for env in env_files_in_dir(&settings, &dir).await {
+                if !project.files.iter().any(|known| known == &env) {
+                    project.files.push(env);
+                }
+            }
+        }
     }
 
     projects.sort_by(|a, b| a.name.cmp(&b.name));
@@ -1059,6 +1123,17 @@ async fn is_compose_path(docker: &Docker, path: &str) -> bool {
             .any(|candidate| candidate == path)
         {
             return true;
+        }
+    }
+
+    // .env-Dateien neben einer bekannten Compose-Datei sind erlaubt.
+    if path.ends_with(".env") {
+        if let Some(parent) = Path::new(path).parent() {
+            for item in known.iter() {
+                if Path::new(item).parent() == Some(parent) {
+                    return true;
+                }
+            }
         }
     }
 

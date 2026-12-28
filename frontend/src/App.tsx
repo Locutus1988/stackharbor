@@ -627,6 +627,22 @@ export default function App() {
     }
   }
 
+  function composeFileOf(projectName: string): string {
+    const project = projects.find((p) => p.name === projectName);
+    if (project) {
+      const compose = project.files.find((file) => {
+        const name = file.split("/").pop() || "";
+        return (
+          name.startsWith("docker-compose") ||
+          name.endsWith(".yml") ||
+          name.endsWith(".yaml")
+        );
+      });
+      if (compose) return compose;
+    }
+    return composePath;
+  }
+
   function applyCompose() {
     if (!composePath) return;
     ask(
@@ -644,7 +660,7 @@ export default function App() {
     setComposeOutput("");
     try {
       const output = await invoke<string>("apply_compose_project", {
-        file: composePath,
+        file: composeFileOf(activeProject),
         project: activeProject,
       });
       setComposeOutput(output || "Fertig.");
