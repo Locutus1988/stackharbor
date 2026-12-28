@@ -67,6 +67,7 @@ voraus. Solange das nicht vorliegt, bleibt es bei der einmaligen Freigabe pro Re
 **Compose**
 - Alle Projekte inklusive Portainer-Stacks, Container-Status pro Projekt
 - Dateien direkt bearbeiten, mit automatischer Sicherungskopie
+- .env-Dateien des Projekts erscheinen in derselben Dateiauswahl und lassen sich mitbearbeiten
 - Neue Projekte per Dialog anlegen
 
 **Verbindung**
