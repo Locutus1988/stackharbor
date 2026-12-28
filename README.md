@@ -38,7 +38,8 @@ App von einem bei Apple registrierten Entwickler stammt, und blockiert alles and
 
 **Keine Ausnahme nötig** ist die Installation über Homebrew, weil Homebrew ohne Quarantäne lädt:
 
-        brew install --cask locutus1988/stackharbor/stackharbor
+        brew tap locutus1988/stackharbor https://github.com/Locutus1988/stackharbor
+        brew install --cask stackharbor
 
 **Warum kein Apple-Siegel?** Eine Notarisierung setzt ein kostenpflichtiges Apple-Developer-Programm
 voraus. Solange das nicht vorliegt, bleibt es bei der einmaligen Freigabe pro Rechner.
@@ -90,7 +91,7 @@ voraus. Solange das nicht vorliegt, bleibt es bei der einmaligen Freigabe pro Re
 
 **Homebrew**
 
-    brew tap locutus1988/stackharbor
+    brew tap locutus1988/stackharbor https://github.com/Locutus1988/stackharbor
     brew trust locutus1988/stackharbor
     brew install --cask stackharbor
 
@@ -101,6 +102,10 @@ Wichtig: Das DMG ist nicht von Apple geprüft, beim ersten Start ist eine Freiga
 Das aktuelle DMG liegt unter [Releases](https://github.com/Locutus1988/stackharbor/releases/latest). Öffnen, Stackharbor nach Programme ziehen, starten.
 
 Voraussetzungen: macOS 11 oder neuer, Apple Silicon (arm64).
+
+Der Tap liegt im selben Repository wie die App, ein zweites Repo gibt es nicht mehr. Wer früher den eigenen Tap installiert hatte, entfernt ihn einmal und folgt den Befehlen oben:
+
+    brew untap locutus1988/stackharbor
 
 ## Erste Schritte
 
