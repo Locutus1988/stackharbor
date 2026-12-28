@@ -49,7 +49,7 @@ voraus. Solange das nicht vorliegt, bleibt es bei der einmaligen Freigabe pro Re
 **Menüleiste**
 - Symbol mit Zähler laufender und gesamter Container
 - Aufklappmenü mit farbiger Übersicht aller Container, Start/Stop und Log-Sprung pro Eintrag
-- Läuft standardmäßig nur in der Menüleiste, ohne Dock-Symbol und ohne Eintrag in Cmd+Tab; im Dock anzeigen lässt sich in den Einstellungen einschalten
+- Dock-Symbol wahlweise nur solange das Fenster offen ist (Standard, wie bei Cloud-Clients), nie, oder immer
 
 **Container**
 - Liste mit Status, Health, Ports und Compose-Projekt, Suche über alle Felder
