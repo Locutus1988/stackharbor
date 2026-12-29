@@ -257,6 +257,8 @@ export default function App() {
   const [envRevealed, setEnvRevealed] = useState<Record<string, boolean>>({});
   const [dockerUpdate, setDockerUpdate] = useState<DockerUpdateInfo | null>(null);
   const [updatingDocker, setUpdatingDocker] = useState(false);
+  const [checkingDocker, setCheckingDocker] = useState(false);
+  const [dockerCheckedAt, setDockerCheckedAt] = useState("");
   const [updateOutput, setUpdateOutput] = useState("");
   const [sudoPassword, setSudoPassword] = useState("");
   const [newNetwork, setNewNetwork] = useState<
@@ -410,7 +412,7 @@ export default function App() {
 
   useEffect(() => {
     if (tab !== "system") return;
-    void checkDockerUpdate();
+    void checkDockerUpdate(true);
   }, [tab]);
 
   useEffect(() => {
@@ -577,11 +579,25 @@ export default function App() {
     }
   }
 
-  async function checkDockerUpdate() {
+  async function checkDockerUpdate(silent = false) {
+    setCheckingDocker(true);
     try {
-      setDockerUpdate(await invoke<DockerUpdateInfo>("check_docker_update"));
+      const result = await invoke<DockerUpdateInfo>("check_docker_update");
+      setDockerUpdate(result);
+      setDockerCheckedAt(new Date().toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }));
+      if (!silent) {
+        if (result.update_available) {
+          notify("Docker " + result.available + " verfügbar, installiert ist " + result.current);
+        } else if (result.available) {
+          notify("Docker ist aktuell (" + result.current + ")");
+        } else {
+          notify("Keine Paketinformationen vom Server erhalten");
+        }
+      }
     } catch (e) {
       notify(String(e));
+    } finally {
+      setCheckingDocker(false);
     }
   }
 
@@ -1401,7 +1417,9 @@ export default function App() {
                         {dockerUpdate.update_available ? "Update verfügbar" : "aktuell"}
                       </span>
                     )}
-                    <button className="btn" onClick={checkDockerUpdate}>Prüfen</button>
+                    <button className="btn" disabled={checkingDocker} onClick={() => checkDockerUpdate()}>
+                      {checkingDocker ? "Prüfe…" : "Prüfen"}
+                    </button>
                     {dockerUpdate && dockerUpdate.update_available && !dockerUpdate.can_update && (
                       <input
                         type="password"
@@ -1428,7 +1446,10 @@ export default function App() {
                 </div>
 
                 {dockerUpdate && (
-                  <p className="sub" style={{ margin: "10px 0 0" }}>{dockerUpdate.hint}</p>
+                  <p className="sub" style={{ margin: "10px 0 0" }}>
+                    {dockerUpdate.hint}
+                    {dockerCheckedAt && " · zuletzt geprüft um " + dockerCheckedAt}
+                  </p>
                 )}
                 {updateOutput && (
                   <pre className="logs" style={{ marginTop: 12, maxHeight: 220 }}>{updateOutput}</pre>
