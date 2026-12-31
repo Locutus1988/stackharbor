@@ -424,8 +424,11 @@ export default function App() {
   useEffect(() => {
     if (tab !== "system") return;
     void checkDockerUpdate(true);
-    void checkAppUpdate(true);
   }, [tab]);
+
+  useEffect(() => {
+    void checkAppUpdate(true);
+  }, []);
 
   useEffect(() => {
     if (tab !== "compose") return;
@@ -1173,6 +1176,21 @@ export default function App() {
           <div className="sidebar-footer">
             Schließen blendet das Fenster aus. Das Symbol in der Menüleiste bleibt aktiv.
           </div>
+
+          <div className="sidebar-update">
+            <div className="sub">
+              Stackharbor {appUpdate ? appUpdate.current : "…"}
+            </div>
+            {appUpdate?.update_available ? (
+              <button className="btn tiny primary" disabled={installingApp} onClick={runAppUpdate}>
+                {installingApp ? "Starte…" : "Update " + appUpdate.latest}
+              </button>
+            ) : (
+              <button className="btn tiny ghost" disabled={checkingApp} onClick={() => checkAppUpdate()}>
+                {checkingApp ? "Prüfe…" : "Auf Update prüfen"}
+              </button>
+            )}
+          </div>
         </nav>
 
         <main className="content">
@@ -1445,49 +1463,6 @@ export default function App() {
             <>
               <div className="section-head">
                 <h2>System</h2>
-              </div>
-
-              <div className="card" style={{ padding: 18, marginBottom: 16 }}>
-                <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-                  <div>
-                    <div className="small muted" style={{ textTransform: "uppercase", letterSpacing: "0.04em" }}>
-                      Stackharbor
-                    </div>
-                    <div style={{ fontSize: 18, fontWeight: 600, marginTop: 2 }}>
-                      {appUpdate ? appUpdate.current : "–"}
-                      {appUpdate && appUpdate.update_available && (
-                        <span className="muted" style={{ fontWeight: 400 }}>{"  →  "}{appUpdate.latest}</span>
-                      )}
-                    </div>
-                  </div>
-
-                  <div style={{ marginLeft: "auto", display: "flex", gap: 8, alignItems: "center" }}>
-                    {appUpdate && (
-                      <span className={"pill " + (appUpdate.update_available ? "amber" : "green")}>
-                        <span
-                          className="dot"
-                          style={{ background: appUpdate.update_available ? "var(--amber)" : "var(--green)" }}
-                        />
-                        {appUpdate.update_available ? "Update verfügbar" : "aktuell"}
-                      </span>
-                    )}
-                    <button className="btn" disabled={checkingApp} onClick={() => checkAppUpdate()}>
-                      {checkingApp ? "Prüfe…" : "Prüfen"}
-                    </button>
-                    <button
-                      className="btn primary"
-                      disabled={installingApp || !appUpdate || !appUpdate.update_available}
-                      onClick={runAppUpdate}
-                    >
-                      {installingApp ? "Starte…" : "Aktualisieren"}
-                    </button>
-                  </div>
-                </div>
-                <p className="sub" style={{ margin: "10px 0 0" }}>
-                  {appUpdate?.brew
-                    ? "Installiert über Homebrew, der Knopf aktualisiert und startet die App neu."
-                    : "Installiert über DMG, der Knopf lädt das neue DMG nach Downloads."}
-                </p>
               </div>
 
               <div className="card" style={{ padding: 18, marginBottom: 16 }}>
