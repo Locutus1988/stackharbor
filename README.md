@@ -76,6 +76,7 @@ voraus. Solange das nicht vorliegt, bleibt es bei der einmaligen Freigabe pro Re
 - Lokaler Unix-Socket, TCP oder TLS mit Client-Zertifikaten
 - SSH-Tunnel zum entfernten Socket, inklusive automatischer Suche nach dem richtigen Socket-Pfad
 - Docker-Engine-Update per apt direkt aus der App
+- Prüfung auf eine neue Stackharbor-Version mit Update-Knopf: bei Homebrew-Installation inklusive Neustart, beim DMG wird das neue Image nach Downloads geladen
 
 **Diagnose**
 - Protokoll aller Verbindungen und Fehler, einsehbar im Tab Protokoll oder unter ~/Library/Logs/Stackharbor/app.log
