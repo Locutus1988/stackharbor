@@ -561,17 +561,28 @@ fn simplify_state(value: Option<&ContainerSummaryStateEnum>) -> String {
 }
 
 fn to_dto(c: bollard::models::ContainerSummary) -> ContainerDto {
+    // Docker listet dieselbe Bindung je Adresse (IPv4 und IPv6) mehrfach.
+    // Fuer die Anzeige zaehlt die Bindung nur einmal.
+    let mut seen: std::collections::HashSet<(Option<u16>, u16, String)> =
+        std::collections::HashSet::new();
     let ports = c
         .ports
         .unwrap_or_default()
         .into_iter()
-        .map(|p| PortDto {
-            public: p.public_port.map(|v| v as u16),
-            private: p.private_port,
-            typ: p
+        .filter_map(|p| {
+            let typ = p
                 .typ
                 .map(|t| format!("{:?}", t).to_lowercase())
-                .unwrap_or_else(|| "tcp".into()),
+                .unwrap_or_else(|| "tcp".into());
+            if seen.insert((p.public_port, p.private_port, typ.clone())) {
+                Some(PortDto {
+                    public: p.public_port,
+                    private: p.private_port,
+                    typ,
+                })
+            } else {
+                None
+            }
         })
         .collect::<Vec<_>>();
     let labels = c.labels.unwrap_or_default();
@@ -1595,6 +1606,122 @@ async fn ssh_capture(settings: &Settings, scripts: &str) -> Result<String, Strin
         });
     }
     Ok(stdout)
+}
+
+fn brew_cask_installed() -> bool {
+    [
+        "/opt/homebrew/Caskroom/stackharbor",
+        "/usr/local/Caskroom/stackharbor",
+    ]
+    .iter()
+    .any(|path| Path::new(path).exists())
+}
+
+#[derive(Debug, Clone, Serialize)]
+struct AppUpdate {
+    current: String,
+    latest: String,
+    url: String,
+    update_available: bool,
+    brew: bool,
+}
+
+#[tauri::command]
+async fn check_app_update() -> Result<AppUpdate, String> {
+    let output = Command::new("/usr/bin/curl")
+        .args([
+            "-fsSL",
+            "--max-time",
+            "12",
+            "-H",
+            "Accept: application/vnd.github+json",
+            "https://api.github.com/repos/Locutus1988/stackharbor/releases/latest",
+        ])
+        .output()
+        .map_err(|e| format!("GitHub nicht erreichbar: {}", e))?;
+
+    if !output.status.success() {
+        return Err("GitHub nicht erreichbar".to_string());
+    }
+
+    let json: serde_json::Value =
+        serde_json::from_slice(&output.stdout).map_err(|e| format!("Antwort unlesbar: {}", e))?;
+    let latest = json
+        .get("tag_name")
+        .and_then(|value| value.as_str())
+        .unwrap_or_default()
+        .trim_start_matches('v')
+        .to_string();
+    let url = json
+        .get("html_url")
+        .and_then(|value| value.as_str())
+        .unwrap_or_default()
+        .to_string();
+    let current = env!("CARGO_PKG_VERSION").to_string();
+
+    Ok(AppUpdate {
+        update_available: is_newer(&latest, &current),
+        latest,
+        current,
+        url,
+        brew: brew_cask_installed(),
+    })
+}
+
+#[tauri::command]
+async fn install_app_update(app: AppHandle, latest: String) -> Result<String, String> {
+    let version = latest.trim().trim_start_matches('v').to_string();
+    if version.is_empty() {
+        return Err("Version fehlt".to_string());
+    }
+
+    if brew_cask_installed() {
+        let script = format!(
+            "sleep 1; /opt/homebrew/bin/brew update; /opt/homebrew/bin/brew upgrade --cask locutus1988/stackharbor/stackharbor; /usr/bin/open -a /Applications/Stackharbor.app"
+        );
+        Command::new("/bin/sh")
+            .arg("-c")
+            .arg(format!(
+                "nohup /bin/sh -c {} >> /tmp/stackharbor-update.log 2>&1 &",
+                shell_quote(&script)
+            ))
+            .spawn()
+            .map_err(|e| format!("Update konnte nicht gestartet werden: {}", e))?;
+
+        log_event(
+            "INFO",
+            format!("App-Update über Homebrew gestartet: {}", version),
+        );
+        app.exit(0);
+        return Ok("Update läuft, Stackharbor startet gleich neu".to_string());
+    }
+
+    let file = format!("Stackharbor_{}_aarch64.dmg", version);
+    let url = format!(
+        "https://github.com/Locutus1988/stackharbor/releases/download/v{}/{}",
+        version, file
+    );
+    let target = dirs::download_dir()
+        .unwrap_or_else(|| PathBuf::from("/tmp"))
+        .join(&file);
+
+    let status = Command::new("/usr/bin/curl")
+        .args(["-fsSL", "--max-time", "300", "-o"])
+        .arg(&target)
+        .arg(&url)
+        .status()
+        .map_err(|e| format!("Download fehlgeschlagen: {}", e))?;
+
+    if !status.success() {
+        return Err("Download fehlgeschlagen".to_string());
+    }
+
+    let _ = Command::new("/usr/bin/open").arg(&target).spawn();
+    log_event(
+        "INFO",
+        format!("App-Update heruntergeladen: {}", target.display()),
+    );
+    Ok(format!("DMG gespeichert unter {}", target.display()))
 }
 
 #[tauri::command]
@@ -2872,6 +2999,8 @@ fn main() {
             save_settings,
             docker_status,
             check_docker_update,
+            check_app_update,
+            install_app_update,
             update_docker,
             detect_docker_socket,
             list_containers,

@@ -67,6 +67,14 @@ interface DetectedSocket {
   origin: string;
 }
 
+interface AppUpdateInfo {
+  current: string;
+  latest: string;
+  url: string;
+  update_available: boolean;
+  brew: boolean;
+}
+
 interface DockerUpdateInfo {
   current: string;
   available: string;
@@ -259,6 +267,9 @@ export default function App() {
   const [updatingDocker, setUpdatingDocker] = useState(false);
   const [checkingDocker, setCheckingDocker] = useState(false);
   const [dockerCheckedAt, setDockerCheckedAt] = useState("");
+  const [appUpdate, setAppUpdate] = useState<AppUpdateInfo | null>(null);
+  const [checkingApp, setCheckingApp] = useState(false);
+  const [installingApp, setInstallingApp] = useState(false);
   const [updateOutput, setUpdateOutput] = useState("");
   const [sudoPassword, setSudoPassword] = useState("");
   const [newNetwork, setNewNetwork] = useState<
@@ -413,6 +424,7 @@ export default function App() {
   useEffect(() => {
     if (tab !== "system") return;
     void checkDockerUpdate(true);
+    void checkAppUpdate(true);
   }, [tab]);
 
   useEffect(() => {
@@ -576,6 +588,48 @@ export default function App() {
       notify(String(e));
     } finally {
       setNetworkBusy("");
+    }
+  }
+
+  async function checkAppUpdate(silent = false) {
+    setCheckingApp(true);
+    try {
+      const info = await invoke<AppUpdateInfo>("check_app_update");
+      setAppUpdate(info);
+      if (!silent && !info.update_available) {
+        notify("Stackharbor ist aktuell (" + info.current + ")");
+      }
+    } catch (e) {
+      if (!silent) notify(String(e));
+    } finally {
+      setCheckingApp(false);
+    }
+  }
+
+  function runAppUpdate() {
+    if (!appUpdate) return;
+    ask(
+      "Stackharbor aktualisieren",
+      appUpdate.brew
+        ? "Die App wird über Homebrew auf Version " + appUpdate.latest + " aktualisiert und danach neu gestartet."
+        : "Das DMG für Version " + appUpdate.latest + " wird heruntergeladen und im Finder geöffnet.",
+      "Aktualisieren",
+      () => {
+        void doAppUpdate();
+      }
+    );
+  }
+
+  async function doAppUpdate() {
+    if (!appUpdate) return;
+    setInstallingApp(true);
+    try {
+      const message = await invoke<string>("install_app_update", { latest: appUpdate.latest });
+      notify(message);
+    } catch (e) {
+      notify(String(e));
+    } finally {
+      setInstallingApp(false);
     }
   }
 
@@ -1391,6 +1445,49 @@ export default function App() {
             <>
               <div className="section-head">
                 <h2>System</h2>
+              </div>
+
+              <div className="card" style={{ padding: 18, marginBottom: 16 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+                  <div>
+                    <div className="small muted" style={{ textTransform: "uppercase", letterSpacing: "0.04em" }}>
+                      Stackharbor
+                    </div>
+                    <div style={{ fontSize: 18, fontWeight: 600, marginTop: 2 }}>
+                      {appUpdate ? appUpdate.current : "–"}
+                      {appUpdate && appUpdate.update_available && (
+                        <span className="muted" style={{ fontWeight: 400 }}>{"  →  "}{appUpdate.latest}</span>
+                      )}
+                    </div>
+                  </div>
+
+                  <div style={{ marginLeft: "auto", display: "flex", gap: 8, alignItems: "center" }}>
+                    {appUpdate && (
+                      <span className={"pill " + (appUpdate.update_available ? "amber" : "green")}>
+                        <span
+                          className="dot"
+                          style={{ background: appUpdate.update_available ? "var(--amber)" : "var(--green)" }}
+                        />
+                        {appUpdate.update_available ? "Update verfügbar" : "aktuell"}
+                      </span>
+                    )}
+                    <button className="btn" disabled={checkingApp} onClick={() => checkAppUpdate()}>
+                      {checkingApp ? "Prüfe…" : "Prüfen"}
+                    </button>
+                    <button
+                      className="btn primary"
+                      disabled={installingApp || !appUpdate || !appUpdate.update_available}
+                      onClick={runAppUpdate}
+                    >
+                      {installingApp ? "Starte…" : "Aktualisieren"}
+                    </button>
+                  </div>
+                </div>
+                <p className="sub" style={{ margin: "10px 0 0" }}>
+                  {appUpdate?.brew
+                    ? "Installiert über Homebrew, der Knopf aktualisiert und startet die App neu."
+                    : "Installiert über DMG, der Knopf lädt das neue DMG nach Downloads."}
+                </p>
               </div>
 
               <div className="card" style={{ padding: 18, marginBottom: 16 }}>
