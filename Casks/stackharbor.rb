@@ -11,7 +11,6 @@ cask "stackharbor" do
 
   app "Stackharbor.app"
 
-
   zap trash: [
     "~/Library/Application Support/Stackharbor",
     "~/Library/Logs/Stackharbor",

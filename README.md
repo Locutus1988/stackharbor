@@ -136,6 +136,18 @@ Für den SSH-Tunnel genügt eine Anmeldung per Schlüssel. Ein Schlüssel mit Pa
 
 Der System-Tab vergleicht die installierte Docker-Version mit dem apt-Kandidaten auf dem Server. Liegt eine neuere Version vor, lässt sie sich mit einem Klick installieren. Ist sudo passwortgeschützt, fragt die App das Passwort ab, nutzt es nur für diesen Aufruf und speichert es nicht.
 
+## Automatische Updates
+
+Homebrew aktualisiert sich nicht von selbst. Wer Stackharbor automatisch aktuell halten will,
+kann einen täglichen Job einrichten. Er prüft auf eine neue Version und startet die App neu,
+wenn tatsächlich eine neue Version installiert wurde:
+
+    curl -fsSL https://raw.githubusercontent.com/Locutus1988/stackharbor/master/scripts/install-autoupdate.sh | bash
+
+Der Job läuft täglich um 13:15 Uhr, das Protokoll steht unter ~/Library/Logs/Stackharbor/update.log.
+Läuft bereits brew autoupdate, wird die Cask dort ebenfalls mit aktualisiert; der Job startet die
+App danach neu, sobald das installierte Programm neuer ist als der laufende Prozess.
+
 ## Hinweise
 
 - Die App ist nicht von Apple notarisiert. Die nötige einmalige Freigabe ist oben im Abschnitt „Hinweis: Die App ist nicht von Apple geprüft“ beschrieben.
